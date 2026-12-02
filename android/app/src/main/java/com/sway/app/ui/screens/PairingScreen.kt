@@ -14,11 +14,17 @@ import androidx.camera.view.PreviewView
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Laptop
+import androidx.compose.material.icons.filled.LightMode
 import androidx.compose.material.icons.filled.QrCodeScanner
+import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -79,9 +85,12 @@ internal fun isPrivateOrLocalEndpoint(endpoint: String): Boolean {
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PairingScreen(
+    isDarkTheme: Boolean = true,
+    onToggleTheme: () -> Unit = {},
     onConnect: (signalingUrl: String, deviceId: String, token: String) -> Unit
 ) {
     val context = LocalContext.current
+    val colors = SwayTheme.colors
     val prefs = remember { context.getSharedPreferences("sway_prefs", Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableIntStateOf(0) } // 0: QR Scan, 1: Manual
 
@@ -168,37 +177,62 @@ fun PairingScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(BackgroundDark)
+            .background(colors.background)
             .systemBarsPadding()
             .padding(20.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(16.dp)
     ) {
-        Spacer(modifier = Modifier.height(8.dp))
+        Spacer(modifier = Modifier.height(4.dp))
 
-        // App Header
+        // Modern Airy Header + Light/Dark Mode Toggle
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Image(
-                painter = painterResource(id = R.drawable.ic_sway_logo),
-                contentDescription = "Sway Logo",
-                modifier = Modifier
-                    .size(46.dp)
-                    .clip(RoundedCornerShape(12.dp))
-            )
-            Column {
-                Text(
-                    text = "Sway",
-                    style = Typography.headlineLarge,
-                    color = TextPrimary
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Image(
+                    painter = painterResource(id = R.drawable.ic_sway_logo),
+                    contentDescription = "Sway Logo",
+                    modifier = Modifier
+                        .size(44.dp)
+                        .clip(RoundedCornerShape(14.dp))
                 )
-                Text(
-                    text = "Remote Laptop Controller",
-                    style = Typography.bodyMedium,
-                    color = TextMuted
-                )
+                Column {
+                    Text(
+                        text = "Sway",
+                        style = Typography.headlineLarge,
+                        color = colors.textPrimary
+                    )
+                    Text(
+                        text = "Remote Laptop Control",
+                        style = Typography.bodyMedium,
+                        color = colors.textMuted
+                    )
+                }
+            }
+
+            Surface(
+                onClick = onToggleTheme,
+                color = colors.card,
+                shape = CircleShape,
+                border = BorderStroke(1.dp, colors.cardBorder)
+            ) {
+                Box(
+                    modifier = Modifier.padding(10.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = if (isDarkTheme) Icons.Default.LightMode else Icons.Default.DarkMode,
+                        contentDescription = if (isDarkTheme) "Switch to Light Mode" else "Switch to Dark Mode",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(19.dp)
+                    )
+                }
             }
         }
 
@@ -206,31 +240,41 @@ fun PairingScreen(
         discoveredHost?.let { host ->
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                color = SurfaceCard,
-                shape = RoundedCornerShape(16.dp),
-                border = BorderStroke(1.dp, SurfaceCardBorder)
+                color = colors.card,
+                shape = RoundedCornerShape(22.dp),
+                border = BorderStroke(1.dp, colors.cardBorder)
             ) {
                 Row(
                     modifier = Modifier.padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(CircleShape)
+                            .background(colors.tintMint),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Default.Wifi, contentDescription = null, tint = colors.tintMintIcon, modifier = Modifier.size(20.dp))
+                    }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            "Discovered Laptop",
-                            color = AccentWhite,
-                            fontSize = 12.sp,
-                            fontWeight = FontWeight.Bold
+                            "DISCOVERED WI-FI PC",
+                            color = colors.tintMintIcon,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.8.sp
                         )
                         Text(
                             host.name,
-                            color = TextPrimary,
-                            fontWeight = FontWeight.SemiBold,
+                            color = colors.textPrimary,
+                            fontWeight = FontWeight.Bold,
                             fontSize = 15.sp
                         )
                         Text(
-                            "${host.ipAddress}:${host.port} (Direct Wi-Fi / 1ms)",
-                            color = TextMuted,
+                            "${host.ipAddress}:${host.port} · Direct 1ms",
+                            color = colors.textMuted,
                             fontSize = 12.sp
                         )
                     }
@@ -258,12 +302,12 @@ fun PairingScreen(
                             }
                         },
                         colors = ButtonDefaults.buttonColors(
-                            containerColor = androidx.compose.ui.graphics.Color.White,
-                            contentColor = androidx.compose.ui.graphics.Color.Black
+                            containerColor = colors.primary,
+                            contentColor = colors.onPrimary
                         ),
-                        shape = RoundedCornerShape(10.dp)
+                        shape = RoundedCornerShape(12.dp)
                     ) {
-                        Text("Auto-Connect", fontWeight = FontWeight.Bold)
+                        Text("Connect", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -271,42 +315,51 @@ fun PairingScreen(
             if (hasSavedCreds && deviceId.isNotBlank() && token.isNotBlank()) {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    color = SurfaceCard,
-                    shape = RoundedCornerShape(16.dp),
-                    border = BorderStroke(1.dp, SurfaceCardBorder)
+                    color = colors.card,
+                    shape = RoundedCornerShape(22.dp),
+                    border = BorderStroke(1.dp, colors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(14.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(CircleShape)
+                                .background(colors.tintBlue),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(Icons.Default.Laptop, contentDescription = null, tint = colors.tintBlueIcon, modifier = Modifier.size(20.dp))
+                        }
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                "SAVED CONNECTION",
-                                color = TextMuted,
-                                fontSize = 11.sp,
+                                "SAVED PC",
+                                color = colors.tintBlueIcon,
+                                fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp
+                                letterSpacing = 0.8.sp
                             )
                             Text(
                                 deviceId,
-                                color = TextPrimary,
-                                fontWeight = FontWeight.SemiBold,
+                                color = colors.textPrimary,
+                                fontWeight = FontWeight.Bold,
                                 fontSize = 15.sp
                             )
                             Text(
                                 signalingUrl,
-                                color = TextMuted,
+                                color = colors.textMuted,
                                 fontSize = 12.sp
                             )
                         }
                         Button(
                             onClick = { connectAndSave(signalingUrl, deviceId, token) },
                             colors = ButtonDefaults.buttonColors(
-                                containerColor = androidx.compose.ui.graphics.Color.White,
-                                contentColor = androidx.compose.ui.graphics.Color.Black
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
                             ),
-                            shape = RoundedCornerShape(10.dp)
+                            shape = RoundedCornerShape(12.dp)
                         ) {
                             Text("Connect", fontWeight = FontWeight.Bold)
                         }
@@ -315,25 +368,37 @@ fun PairingScreen(
             }
         }
 
-        Spacer(modifier = Modifier.height(4.dp))
-
-        // Tab Selector
-        PrimaryTabRow(
-            selectedTabIndex = selectedTab,
-            containerColor = SurfaceDark,
-            contentColor = AccentIndigoBright,
-            modifier = Modifier.clip(RoundedCornerShape(12.dp))
+        // Modern Rounded Pill Tab Selector
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(16.dp))
+                .background(colors.surfaceVariant)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(16.dp))
+                .padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            Tab(
-                selected = selectedTab == 0,
-                onClick = { selectedTab = 0 },
-                text = { Text("Scan QR Code", fontWeight = FontWeight.SemiBold) }
-            )
-            Tab(
-                selected = selectedTab == 1,
-                onClick = { selectedTab = 1 },
-                text = { Text("Manual Input", fontWeight = FontWeight.SemiBold) }
-            )
+            listOf("Scan QR Code", "Manual Input").forEachIndexed { idx, label ->
+                val selected = selectedTab == idx
+                Surface(
+                    onClick = { selectedTab = idx },
+                    color = if (selected) colors.primary else androidx.compose.ui.graphics.Color.Transparent,
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.weight(1f)
+                ) {
+                    Box(
+                        modifier = Modifier.padding(vertical = 10.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = label,
+                            fontSize = 13.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                            color = if (selected) colors.onPrimary else colors.textSecondary
+                        )
+                    }
+                }
+            }
         }
 
         if (selectedTab == 0) {
@@ -342,8 +407,8 @@ fun PairingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(SurfaceDark),
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.card),
                     contentAlignment = Alignment.Center
                 ) {
                     CameraQrScannerView { scannedJson ->
@@ -372,9 +437,9 @@ fun PairingScreen(
 
                     Box(
                         modifier = Modifier
-                            .size(240.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(AccentIndigoGlow)
+                            .size(230.dp)
+                            .clip(RoundedCornerShape(20.dp))
+                            .border(2.dp, androidx.compose.ui.graphics.Color.White.copy(alpha = 0.7f), RoundedCornerShape(20.dp))
                     )
                 }
             } else {
@@ -382,8 +447,9 @@ fun PairingScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(RoundedCornerShape(20.dp))
-                        .background(SurfaceDark)
+                        .clip(RoundedCornerShape(24.dp))
+                        .background(colors.card)
+                        .border(1.dp, colors.cardBorder, RoundedCornerShape(24.dp))
                         .padding(24.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -391,22 +457,33 @@ fun PairingScreen(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
-                        Icon(
-                            Icons.Default.QrCodeScanner,
-                            contentDescription = null,
-                            tint = AccentIndigo,
-                            modifier = Modifier.size(56.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .size(68.dp)
+                                .clip(CircleShape)
+                                .background(colors.tintBlue),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Default.QrCodeScanner,
+                                contentDescription = null,
+                                tint = colors.tintBlueIcon,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
                         Text(
                             text = "Camera access is required to scan the pairing QR code from your laptop.",
                             style = Typography.bodyLarge,
                             textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            color = TextSecondary
+                            color = colors.textSecondary
                         )
                         Button(
                             onClick = { permissionLauncher.launch(Manifest.permission.CAMERA) },
-                            colors = ButtonDefaults.buttonColors(containerColor = AccentIndigo),
-                            shape = RoundedCornerShape(12.dp)
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = colors.primary,
+                                contentColor = colors.onPrimary
+                            ),
+                            shape = RoundedCornerShape(14.dp)
                         ) {
                             Text("Grant Camera Permission", fontWeight = FontWeight.Bold)
                         }
@@ -418,8 +495,9 @@ fun PairingScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f)
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(SurfaceDark)
+                    .clip(RoundedCornerShape(24.dp))
+                    .background(colors.card)
+                    .border(1.dp, colors.cardBorder, RoundedCornerShape(24.dp))
                     .padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
@@ -441,8 +519,8 @@ fun PairingScreen(
                         label = { Text("Local Wi-Fi", fontSize = 11.sp) },
                         modifier = Modifier.weight(1f),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = androidx.compose.ui.graphics.Color.White,
-                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black
+                            selectedContainerColor = colors.primary,
+                            selectedLabelColor = colors.onPrimary
                         )
                     )
                     FilterChip(
@@ -451,8 +529,8 @@ fun PairingScreen(
                         label = { Text("VPS Relay (51.79.249.143)", fontSize = 11.sp) },
                         modifier = Modifier.weight(1.5f),
                         colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = androidx.compose.ui.graphics.Color.White,
-                            selectedLabelColor = androidx.compose.ui.graphics.Color.Black
+                            selectedContainerColor = colors.primary,
+                            selectedLabelColor = colors.onPrimary
                         )
                     )
                 }
@@ -464,12 +542,12 @@ fun PairingScreen(
                     placeholder = { Text("192.168.x.x:8089 or 51.79.249.143:8080") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentWhite,
-                        unfocusedBorderColor = SurfaceCardBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedBorderColor = colors.primary,
+                        unfocusedBorderColor = colors.cardBorder,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
 
                 OutlinedTextField(
@@ -479,12 +557,12 @@ fun PairingScreen(
                     placeholder = { Text("sway-laptop-XXXX") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentWhite,
-                        unfocusedBorderColor = SurfaceCardBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedBorderColor = colors.primary,
+                        unfocusedBorderColor = colors.cardBorder,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
 
                 OutlinedTextField(
@@ -494,12 +572,12 @@ fun PairingScreen(
                     placeholder = { Text("Enter secret token") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = AccentWhite,
-                        unfocusedBorderColor = SurfaceCardBorder,
-                        focusedTextColor = TextPrimary,
-                        unfocusedTextColor = TextPrimary
+                        focusedBorderColor = colors.primary,
+                        unfocusedBorderColor = colors.cardBorder,
+                        focusedTextColor = colors.textPrimary,
+                        unfocusedTextColor = colors.textPrimary
                     ),
-                    shape = RoundedCornerShape(12.dp)
+                    shape = RoundedCornerShape(14.dp)
                 )
 
                 Spacer(modifier = Modifier.weight(1f))
@@ -514,15 +592,15 @@ fun PairingScreen(
                         .fillMaxWidth()
                         .height(50.dp),
                     colors = ButtonDefaults.buttonColors(
-                        containerColor = androidx.compose.ui.graphics.Color.White,
-                        contentColor = androidx.compose.ui.graphics.Color.Black,
-                        disabledContainerColor = SurfaceCard,
-                        disabledContentColor = TextMuted
+                        containerColor = colors.primary,
+                        contentColor = colors.onPrimary,
+                        disabledContainerColor = colors.surfaceVariant,
+                        disabledContentColor = colors.textMuted
                     ),
-                    shape = RoundedCornerShape(12.dp),
+                    shape = RoundedCornerShape(14.dp),
                     enabled = deviceId.isNotBlank() && token.isNotBlank()
                 ) {
-                    Text("Connect to Laptop", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("Connect to Laptop", fontWeight = FontWeight.Bold, fontSize = 15.sp)
                 }
             }
         }

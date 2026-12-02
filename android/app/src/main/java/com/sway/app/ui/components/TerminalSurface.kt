@@ -24,13 +24,11 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.ContentPaste
-import androidx.compose.material.icons.filled.Keyboard
-import androidx.compose.material.icons.filled.PowerSettingsNew
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.Tv
 import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -41,6 +39,7 @@ import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -63,12 +62,11 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import com.sway.app.model.InputEvent
 import com.sway.app.terminal.TerminalEmulator
-import com.sway.app.ui.theme.SurfaceCard
-import com.sway.app.ui.theme.SurfaceCardBorder
-import com.sway.app.ui.theme.SurfaceDark
-import com.sway.app.ui.theme.TextMuted
+import com.sway.app.ui.theme.SwayTheme
 import com.sway.app.webrtc.RtcConnectionState
 import com.sway.app.webrtc.WebRtcManager
+import kotlinx.coroutines.delay
+import kotlin.math.roundToInt
 
 @Composable
 fun TerminalSurface(
@@ -76,16 +74,19 @@ fun TerminalSurface(
     rtcState: RtcConnectionState,
     hapticsEnabled: Boolean,
     onSwitchToScreen: () -> Unit,
-    onOpenTools: () -> Unit,
-    onDisconnect: () -> Unit
+    onOpenTools: () -> Unit
 ) {
     val context = LocalContext.current
     val haptics = LocalHapticFeedback.current
+    val colors = SwayTheme.colors
     val liveRtt by webRtcManager.rttMs.collectAsState()
 
     var activeShell by remember { mutableStateOf(InputEvent.TerminalStart.SHELL_WSL) }
     var restartEpoch by remember { mutableIntStateOf(0) }
     var fontSizeSp by remember { mutableFloatStateOf(13f) }
+    var zoomToastCounter by remember { mutableIntStateOf(0) }
+    var showZoomHud by remember { mutableStateOf(false) }
+    var scrolledLines by remember { mutableIntStateOf(0) }
     var ctrlSticky by remember { mutableStateOf(false) }
     var altSticky by remember { mutableStateOf(false) }
     var showLongPressActions by remember { mutableStateOf(false) }
@@ -125,7 +126,7 @@ fun TerminalSurface(
     }
 
     fun copyRecentText() {
-        val text = emulator.getRecentPlainText(120)
+        val text = emulator.getRecentPlainText(160)
         if (text.isNotEmpty()) {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
             clipboard?.setPrimaryClip(ClipData.newPlainText("Sway CLI Output", text))
@@ -146,6 +147,14 @@ fun TerminalSurface(
         webRtcManager.terminalOutput.collect { chunk ->
             emulator.feed(chunk)
             terminalViewRef?.updateSnapshot(emulator.snapshot())
+        }
+    }
+
+    LaunchedEffect(zoomToastCounter) {
+        if (zoomToastCounter > 0) {
+            showZoomHud = true
+            delay(1200)
+            showZoomHud = false
         }
     }
 
@@ -176,50 +185,59 @@ fun TerminalSurface(
         }
     }
 
+    DisposableEffect(Unit) {
+        onDispose {
+            terminalViewRef?.hideKeyboard()
+        }
+    }
+
+    val termBg = if (colors.isDark) Color.Black else Color(0xFFFAFAFC)
+    val extraKeyBg = if (colors.isDark) Color(0xFF1A1C22) else Color(0xFFE8EBF2)
+    val extraBarBg = if (colors.isDark) Color(0xFF0E0F13) else Color(0xFFF1F3F8)
+
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black)
+            .background(termBg)
             .systemBarsPadding()
             .imePadding()
     ) {
-        // ==================== TERMUX TOP BAR ====================
+        // ==================== TERMUX TOP BAR (Fits 360dp + Zoom Controls) ====================
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF0B0B0B))
+                .background(colors.surface)
                 .padding(horizontal = 8.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Hidden-screen & latency pill
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            // Prominent Exit pill back to Screen Mode
+            Surface(
+                onClick = {
+                    terminalViewRef?.hideKeyboard()
+                    onSwitchToScreen()
+                },
+                color = colors.surfaceVariant,
+                shape = RoundedCornerShape(10.dp),
+                border = BorderStroke(1.dp, colors.cardBorder)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(if (isConnected) Color(0xFF3FB950) else Color(0xFFD29922))
-                )
-                Icon(
-                    Icons.Default.VisibilityOff,
-                    contentDescription = "Screen Hidden",
-                    tint = Color.White,
-                    modifier = Modifier.size(13.dp)
-                )
-                Text(
-                    text = if (isConnected) "${liveRtt}ms" else "OFFLINE",
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Bold,
-                    fontFamily = FontFamily.Monospace,
-                    color = Color.White
-                )
+                Row(
+                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Icon(
+                        Icons.AutoMirrored.Filled.ArrowBack,
+                        contentDescription = "Exit Terminal",
+                        tint = colors.textPrimary,
+                        modifier = Modifier.size(14.dp)
+                    )
+                    Text("Exit", fontSize = 11.sp, fontWeight = FontWeight.Bold, color = colors.textPrimary)
+                }
             }
 
             // Shell tabs (WSL / PS / CMD)
-            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 ShellTab("WSL", activeShell == InputEvent.TerminalStart.SHELL_WSL) {
                     tapHaptic()
                     if (activeShell == InputEvent.TerminalStart.SHELL_WSL) restartEpoch++
@@ -237,69 +255,70 @@ fun TerminalSurface(
                 }
             }
 
-            // Screen mode return, Keyboard, Tools, Exit
+            // 1-Tap Font Zoom (- / +), Hidden Indicator & Tools
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
-                IconButton(
-                    onClick = { terminalViewRef?.showKeyboard() },
-                    modifier = Modifier.size(30.dp),
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
-                ) {
-                    Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", modifier = Modifier.size(16.dp))
+                ZoomChip("−") {
+                    tapHaptic()
+                    terminalViewRef?.adjustFontSize(-1.5f)
+                    zoomToastCounter++
                 }
-                Surface(
-                    onClick = onSwitchToScreen,
-                    color = SurfaceCard,
-                    shape = RoundedCornerShape(6.dp),
-                    border = BorderStroke(1.dp, SurfaceCardBorder)
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
-                    ) {
-                        Icon(Icons.Default.Tv, contentDescription = null, tint = Color.White, modifier = Modifier.size(12.dp))
-                        Text("Screen", fontSize = 10.sp, fontWeight = FontWeight.Bold, color = Color.White)
-                    }
+                ZoomChip("+") {
+                    tapHaptic()
+                    terminalViewRef?.adjustFontSize(1.5f)
+                    zoomToastCounter++
                 }
+                Box(
+                    modifier = Modifier
+                        .size(7.dp)
+                        .clip(CircleShape)
+                        .background(if (isConnected) Color(0xFF22C55E) else Color(0xFFF59E0B))
+                )
+                Icon(
+                    Icons.Default.VisibilityOff,
+                    contentDescription = "Screen Hidden · ${liveRtt}ms",
+                    tint = colors.textSecondary,
+                    modifier = Modifier.size(13.dp)
+                )
                 IconButton(
-                    onClick = onOpenTools,
+                    onClick = {
+                        terminalViewRef?.hideKeyboard()
+                        onOpenTools()
+                    },
                     modifier = Modifier.size(30.dp),
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = Color.White)
+                    colors = IconButtonDefaults.iconButtonColors(contentColor = colors.textPrimary)
                 ) {
                     Icon(Icons.Default.Tune, contentDescription = "Tools", modifier = Modifier.size(16.dp))
                 }
-                IconButton(
-                    onClick = onDisconnect,
-                    modifier = Modifier.size(30.dp),
-                    colors = IconButtonDefaults.iconButtonColors(contentColor = Color(0xFFFF7B72))
-                ) {
-                    Icon(Icons.Default.PowerSettingsNew, contentDescription = "Disconnect", modifier = Modifier.size(15.dp))
-                }
             }
         }
-        HorizontalDivider(color = Color(0xFF1F1F1F), thickness = 1.dp)
+        HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
 
         // ==================== FULL-SCREEN TERMUX CANVAS ====================
         Box(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(Color.Black)
+                .background(termBg)
         ) {
             AndroidView(
                 modifier = Modifier.fillMaxSize(),
                 factory = { ctx ->
                     TermuxTerminalView(ctx).apply {
+                        setLightTheme(!colors.isDark)
                         setTerminalFontSizeSp(fontSizeSp)
                         onSendBytes = { sendBytes(it) }
                         onGridSizeChanged = { c, r ->
                             measuredCols = c
                             measuredRows = r
                         }
-                        onFontSizeChanged = { fontSizeSp = it }
+                        onFontSizeChanged = {
+                            fontSizeSp = it
+                            zoomToastCounter++
+                        }
+                        onScrollStateChanged = { scrolledLines = it }
                         consumeCtrl = {
                             val was = ctrlSticky
                             if (was) ctrlSticky = false
@@ -317,6 +336,7 @@ fun TerminalSurface(
                 },
                 update = { view ->
                     terminalViewRef = view
+                    view.setLightTheme(!colors.isDark)
                     view.setTerminalFontSizeSp(fontSizeSp)
                 }
             )
@@ -327,9 +347,9 @@ fun TerminalSurface(
                     modifier = Modifier
                         .align(Alignment.TopCenter)
                         .padding(top = 10.dp),
-                    color = SurfaceDark.copy(alpha = 0.94f),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, SurfaceCardBorder)
+                    color = colors.card.copy(alpha = 0.95f),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, colors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
@@ -338,21 +358,63 @@ fun TerminalSurface(
                     ) {
                         Text(
                             text = "Reconnecting...",
-                            color = Color.White,
+                            color = colors.textPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
                         Button(
                             onClick = { webRtcManager.reconnect() },
-                            colors = ButtonDefaults.buttonColors(containerColor = Color.White),
+                            colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
                             modifier = Modifier.height(26.dp)
                         ) {
-                            Icon(Icons.Default.Refresh, contentDescription = null, tint = Color.Black, modifier = Modifier.size(13.dp))
+                            Icon(Icons.Default.Refresh, contentDescription = null, tint = colors.onPrimary, modifier = Modifier.size(13.dp))
                             Spacer(modifier = Modifier.width(4.dp))
-                            Text("Retry", color = Color.Black, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                            Text("Retry", color = colors.onPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
                         }
                     }
+                }
+            }
+
+            // Floating transient Zoom pill during pinch or -/+ zoom
+            if (showZoomHud && measuredCols > 0) {
+                Surface(
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(10.dp),
+                    color = colors.card.copy(alpha = 0.9f),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(1.dp, colors.cardBorder)
+                ) {
+                    Text(
+                        text = "${fontSizeSp.roundToInt()}sp · ${measuredCols}×${measuredRows}",
+                        color = colors.textPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp)
+                    )
+                }
+            }
+
+            // Scroll-to-bottom pill when viewing scrollback history
+            if (scrolledLines > 0) {
+                Surface(
+                    onClick = { terminalViewRef?.scrollToBottom() },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(10.dp),
+                    color = colors.primary,
+                    shape = RoundedCornerShape(14.dp),
+                    shadowElevation = 4.dp
+                ) {
+                    Text(
+                        text = "↓ Bottom",
+                        color = colors.onPrimary,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp)
+                    )
                 }
             }
 
@@ -362,9 +424,10 @@ fun TerminalSurface(
                     modifier = Modifier
                         .align(Alignment.BottomCenter)
                         .padding(12.dp),
-                    color = SurfaceDark,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                    color = colors.card,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, colors.cardBorder),
+                    shadowElevation = 6.dp
                 ) {
                     Row(
                         modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
@@ -384,9 +447,9 @@ fun TerminalSurface(
                             showLongPressActions = false
                         }
                         Text(
-                            text = "Dismiss",
+                            text = "Close",
                             fontSize = 11.sp,
-                            color = TextMuted,
+                            color = colors.textMuted,
                             modifier = Modifier
                                 .clickable { showLongPressActions = false }
                                 .padding(horizontal = 8.dp, vertical = 6.dp)
@@ -397,10 +460,11 @@ fun TerminalSurface(
         }
 
         // ==================== AUTHENTIC 2-ROW TERMUX EXTRA KEYS ====================
+        HorizontalDivider(color = colors.cardBorder, thickness = 1.dp)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(Color(0xFF111111))
+                .background(extraBarBg)
                 .padding(horizontal = 4.dp, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -408,25 +472,25 @@ fun TerminalSurface(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                ExtraKey("ESC", Modifier.weight(1f)) { tapHaptic(); sendBytes(byteArrayOf(0x1B)) }
-                ExtraKey("^C", Modifier.weight(1f)) { tapHaptic(); ctrlSticky = false; sendBytes(byteArrayOf(0x03)) }
-                ExtraKey("/", Modifier.weight(1f)) { tapHaptic(); sendText("/") }
-                ExtraKey("-", Modifier.weight(1f)) { tapHaptic(); sendText("-") }
-                ExtraKey("HOME", Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[H") }
-                ExtraKey("↑", Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[A") }
-                ExtraKey("END", Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[F") }
+                ExtraKey("ESC", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendBytes(byteArrayOf(0x1B)) }
+                ExtraKey("^C", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); ctrlSticky = false; sendBytes(byteArrayOf(0x03)) }
+                ExtraKey("/", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("/") }
+                ExtraKey("-", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("-") }
+                ExtraKey("HOME", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[H") }
+                ExtraKey("↑", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[A") }
+                ExtraKey("END", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[F") }
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                ExtraKey("TAB", Modifier.weight(1f)) { tapHaptic(); sendBytes(byteArrayOf(0x09)) }
-                ExtraKey("CTRL", Modifier.weight(1f), active = ctrlSticky) { tapHaptic(); ctrlSticky = !ctrlSticky }
-                ExtraKey("ALT", Modifier.weight(1f), active = altSticky) { tapHaptic(); altSticky = !altSticky }
-                ExtraKey("~", Modifier.weight(1f)) { tapHaptic(); sendText("~") }
-                ExtraKey("←", Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[D") }
-                ExtraKey("↓", Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[B") }
-                ExtraKey("→", Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[C") }
+                ExtraKey("TAB", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendBytes(byteArrayOf(0x09)) }
+                ExtraKey("CTRL", extraKeyBg, Modifier.weight(1f), active = ctrlSticky) { tapHaptic(); ctrlSticky = !ctrlSticky }
+                ExtraKey("ALT", extraKeyBg, Modifier.weight(1f), active = altSticky) { tapHaptic(); altSticky = !altSticky }
+                ExtraKey("~", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("~") }
+                ExtraKey("←", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[D") }
+                ExtraKey("↓", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[B") }
+                ExtraKey("→", extraKeyBg, Modifier.weight(1f)) { tapHaptic(); sendText("\u001B[C") }
             }
         }
     }
@@ -434,19 +498,39 @@ fun TerminalSurface(
 
 @Composable
 private fun ShellTab(label: String, selected: Boolean, onClick: () -> Unit) {
+    val colors = SwayTheme.colors
     Surface(
         onClick = onClick,
-        color = if (selected) Color.White else Color.Transparent,
-        shape = RoundedCornerShape(6.dp),
-        border = BorderStroke(1.dp, if (selected) Color.White else SurfaceCardBorder)
+        color = if (selected) colors.primary else Color.Transparent,
+        shape = RoundedCornerShape(7.dp),
+        border = BorderStroke(1.dp, if (selected) colors.primary else colors.cardBorder)
     ) {
         Text(
             text = label,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            color = if (selected) Color.Black else TextMuted,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+            color = if (selected) colors.onPrimary else colors.textMuted,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp)
+        )
+    }
+}
+
+@Composable
+private fun ZoomChip(label: String, onClick: () -> Unit) {
+    val colors = SwayTheme.colors
+    Surface(
+        onClick = onClick,
+        color = colors.surfaceVariant,
+        shape = RoundedCornerShape(6.dp),
+        border = BorderStroke(1.dp, colors.cardBorder)
+    ) {
+        Text(
+            text = label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Bold,
+            color = colors.textPrimary,
+            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
         )
     }
 }
@@ -454,15 +538,17 @@ private fun ShellTab(label: String, selected: Boolean, onClick: () -> Unit) {
 @Composable
 private fun ExtraKey(
     label: String,
+    inactiveBg: Color,
     modifier: Modifier = Modifier,
     active: Boolean = false,
     onClick: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     Box(
         modifier = modifier
             .height(34.dp)
-            .clip(RoundedCornerShape(5.dp))
-            .background(if (active) Color.White else Color(0xFF1D1D1D))
+            .clip(RoundedCornerShape(6.dp))
+            .background(if (active) colors.primary else inactiveBg)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -471,7 +557,7 @@ private fun ExtraKey(
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
             fontFamily = FontFamily.Monospace,
-            color = if (active) Color.Black else Color.White
+            color = if (active) colors.onPrimary else colors.textPrimary
         )
     }
 }
@@ -482,19 +568,20 @@ private fun TermuxMenuBtn(
     icon: androidx.compose.ui.graphics.vector.ImageVector,
     onClick: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     Surface(
         onClick = onClick,
-        color = SurfaceCard,
+        color = colors.surfaceVariant,
         shape = RoundedCornerShape(8.dp),
-        border = BorderStroke(1.dp, SurfaceCardBorder)
+        border = BorderStroke(1.dp, colors.cardBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(14.dp))
-            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+            Icon(icon, contentDescription = label, tint = colors.textPrimary, modifier = Modifier.size(14.dp))
+            Text(label, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary)
         }
     }
 }

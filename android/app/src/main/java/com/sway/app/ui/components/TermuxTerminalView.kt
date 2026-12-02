@@ -21,15 +21,16 @@ import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputConnection
 import android.view.inputmethod.InputMethodManager
 import android.widget.OverScroller
+import com.sway.app.terminal.TerminalEmulator
 import com.sway.app.terminal.TerminalSnapshot
+import kotlin.math.abs
 import kotlin.math.max
-import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
  * Authentic Termux-style native Canvas terminal view with direct `InputType.TYPE_NULL` +
- * `BaseInputConnection` IME handling (reliable on Samsung Keyboard, Gboard, and hardware
- * keyboards), scrollback fling, pinch-to-zoom font scaling, and a blinking block cursor.
+ * `BaseInputConnection` IME handling, smooth scrollback fling, pinch-to-zoom font scaling,
+ * Light & Dark terminal palettes, and a blinking block cursor.
  */
 class TermuxTerminalView(context: Context) : View(context) {
 
@@ -39,9 +40,11 @@ class TermuxTerminalView(context: Context) : View(context) {
     var consumeCtrl: (() -> Boolean)? = null
     var consumeAlt: (() -> Boolean)? = null
     var onFontSizeChanged: ((Float) -> Unit)? = null
+    var onScrollStateChanged: ((scrolledLines: Int) -> Unit)? = null
 
     private var snapshot: TerminalSnapshot? = null
     private var fontSizeSp: Float = 13f
+    private var isLightTheme: Boolean = false
     private var charWidth: Float = 16f
     private var lineHeight: Float = 32f
     private var baselineOffset: Float = 24f
@@ -50,6 +53,8 @@ class TermuxTerminalView(context: Context) : View(context) {
     private var measuredRows: Int = 0
     private var scrollOffsetLines: Int = 0
     private var scrollRemainderPx: Float = 0f
+    private var lastReportedScroll: Int = -1
+    private var lastScaleEndMs: Long = 0L
 
     private var cursorVisible: Boolean = true
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -93,20 +98,24 @@ class TermuxTerminalView(context: Context) : View(context) {
         }
 
         override fun onSingleTapUp(e: MotionEvent): Boolean {
+            if (System.currentTimeMillis() - lastScaleEndMs < 180L) return false
             showKeyboard()
             return true
         }
 
         override fun onLongPress(e: MotionEvent) {
+            if (System.currentTimeMillis() - lastScaleEndMs < 180L) return
             onLongPressMenu?.invoke()
         }
 
         override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
+            if (System.currentTimeMillis() - lastScaleEndMs < 160L) return true
             scrollByPixels(distanceY)
             return true
         }
 
         override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
+            if (System.currentTimeMillis() - lastScaleEndMs < 160L) return false
             val maxLines = maxScrollLines()
             if (maxLines <= 0) return false
             val maxPx = (maxLines * lineHeight).toInt()
@@ -119,12 +128,16 @@ class TermuxTerminalView(context: Context) : View(context) {
 
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
         override fun onScale(detector: ScaleGestureDetector): Boolean {
-            val next = (fontSizeSp * detector.scaleFactor).coerceIn(9f, 22f)
-            if (kotlin.math.abs(next - fontSizeSp) >= 0.15f) {
+            val next = (fontSizeSp * detector.scaleFactor).coerceIn(8f, 24f)
+            if (abs(next - fontSizeSp) >= 0.15f) {
                 setTerminalFontSizeSp(next)
                 onFontSizeChanged?.invoke(next)
             }
             return true
+        }
+
+        override fun onScaleEnd(detector: ScaleGestureDetector) {
+            lastScaleEndMs = System.currentTimeMillis()
         }
     })
 
@@ -135,9 +148,23 @@ class TermuxTerminalView(context: Context) : View(context) {
         recalcMetrics()
     }
 
+    fun setLightTheme(light: Boolean) {
+        if (isLightTheme == light) return
+        isLightTheme = light
+        setBackgroundColor(if (light) LIGHT_BG else Color.BLACK)
+        scrollbarPaint.color = if (light) 0x5518181B else 0x66FFFFFF
+        invalidate()
+    }
+
+    fun adjustFontSize(deltaSp: Float) {
+        val next = (fontSizeSp + deltaSp).coerceIn(8f, 24f)
+        setTerminalFontSizeSp(next)
+        onFontSizeChanged?.invoke(next)
+    }
+
     fun setTerminalFontSizeSp(sp: Float) {
-        val clamped = sp.coerceIn(9f, 22f)
-        if (kotlin.math.abs(clamped - fontSizeSp) < 0.05f) return
+        val clamped = sp.coerceIn(8f, 24f)
+        if (abs(clamped - fontSizeSp) < 0.05f) return
         fontSizeSp = clamped
         recalcMetrics()
         notifyGridSizeIfChanged()
@@ -152,6 +179,7 @@ class TermuxTerminalView(context: Context) : View(context) {
         } else {
             scrollOffsetLines = scrollOffsetLines.coerceIn(0, maxScrollLines())
         }
+        reportScrollState()
         cursorVisible = true
         invalidate()
     }
@@ -161,6 +189,7 @@ class TermuxTerminalView(context: Context) : View(context) {
             scroller.forceFinished(true)
             scrollOffsetLines = 0
             scrollRemainderPx = 0f
+            reportScrollState()
             invalidate()
         }
     }
@@ -169,6 +198,12 @@ class TermuxTerminalView(context: Context) : View(context) {
         requestFocus()
         val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
         imm?.showSoftInput(this, InputMethodManager.SHOW_IMPLICIT)
+    }
+
+    fun hideKeyboard() {
+        clearFocus()
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager
+        imm?.hideSoftInputFromWindow(windowToken, 0)
     }
 
     override fun onAttachedToWindow() {
@@ -233,13 +268,21 @@ class TermuxTerminalView(context: Context) : View(context) {
         return max(0, total - visibleRowCapacity())
     }
 
+    private fun reportScrollState() {
+        if (scrollOffsetLines != lastReportedScroll) {
+            lastReportedScroll = scrollOffsetLines
+            onScrollStateChanged?.invoke(scrollOffsetLines)
+        }
+    }
+
     private fun scrollByPixels(dyPx: Float) {
-        // Positive dy (finger dragged up) moves toward bottom (decreases scrollOffsetLines).
+        // Finger dragged down -> distanceY < 0 -> increase scrollOffsetLines (view older history).
         scrollRemainderPx += dyPx
         val deltaLines = (scrollRemainderPx / lineHeight).toInt()
         if (deltaLines != 0) {
             scrollRemainderPx -= deltaLines * lineHeight
             scrollOffsetLines = (scrollOffsetLines - deltaLines).coerceIn(0, maxScrollLines())
+            reportScrollState()
             invalidate()
         }
     }
@@ -249,14 +292,23 @@ class TermuxTerminalView(context: Context) : View(context) {
             val maxLines = maxScrollLines()
             val curLineFromTop = (scroller.currY / lineHeight).roundToInt()
             scrollOffsetLines = (maxLines - curLineFromTop).coerceIn(0, maxLines)
+            reportScrollState()
             postInvalidateOnAnimation()
         }
     }
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN, MotionEvent.ACTION_POINTER_DOWN -> {
+                parent?.requestDisallowInterceptTouchEvent(true)
+            }
+            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                parent?.requestDisallowInterceptTouchEvent(false)
+            }
+        }
         scaleDetector.onTouchEvent(event)
-        if (!scaleDetector.isInProgress) {
+        if (!scaleDetector.isInProgress && event.pointerCount <= 1) {
             gestureDetector.onTouchEvent(event)
         }
         return true
@@ -309,6 +361,7 @@ class TermuxTerminalView(context: Context) : View(context) {
     }
 
     private fun handleTerminalKeyEvent(event: KeyEvent): Boolean {
+        if (event.keyCode == KeyEvent.KEYCODE_BACK) return false
         val ctrl = event.isCtrlPressed || (consumeCtrl?.invoke() == true)
         val alt = event.isAltPressed || (consumeAlt?.invoke() == true)
 
@@ -329,8 +382,7 @@ class TermuxTerminalView(context: Context) : View(context) {
             else -> {
                 val u = event.unicodeChar
                 if (u > 0) {
-                    val ch = u.toChar()
-                    encodeCharWithModifiers(ch, ctrl, alt)
+                    encodeCharWithModifiers(u.toChar(), ctrl, alt)
                 } else null
             }
         }
@@ -380,8 +432,32 @@ class TermuxTerminalView(context: Context) : View(context) {
         onSendBytes?.invoke(bytes)
     }
 
+    private fun resolveFgColor(rgb: Int): Int {
+        val masked = rgb and 0xFFFFFF
+        if (!isLightTheme) {
+            return 0xFF000000.toInt() or masked
+        }
+        if (masked == (TerminalEmulator.DEFAULT_FG and 0xFFFFFF) || masked == 0xE6EDF3) {
+            return LIGHT_INK
+        }
+        // Darken light pastel ANSI shades on white paper so text remains sharp
+        val r = (masked ushr 16) and 0xFF
+        val g = (masked ushr 8) and 0xFF
+        val b = masked and 0xFF
+        val lum = (0.299f * r + 0.587f * g + 0.114f * b) / 255f
+        if (lum > 0.58f) {
+            val scale = 0.56f
+            val nr = (r * scale).toInt().coerceIn(0, 255)
+            val ng = (g * scale).toInt().coerceIn(0, 255)
+            val nb = (b * scale).toInt().coerceIn(0, 255)
+            return Color.rgb(nr, ng, nb)
+        }
+        return 0xFF000000.toInt() or masked
+    }
+
     override fun onDraw(canvas: Canvas) {
-        canvas.drawColor(Color.BLACK)
+        val bgColor = if (isLightTheme) LIGHT_BG else Color.BLACK
+        canvas.drawColor(bgColor)
         val snap = snapshot ?: return
 
         val totalLines = snap.lines.size
@@ -400,7 +476,7 @@ class TermuxTerminalView(context: Context) : View(context) {
             for (span in line.spans) {
                 val len = span.text.length
                 val x = padX + col * charWidth
-                val fg = 0xFF000000.toInt() or (span.fgRgb and 0xFFFFFF)
+                val fg = resolveFgColor(span.fgRgb)
 
                 if (span.inverse) {
                     bgPaint.color = fg
@@ -409,7 +485,7 @@ class TermuxTerminalView(context: Context) : View(context) {
                 }
 
                 val paint = if (span.bold) boldPaint else textPaint
-                paint.color = if (span.inverse) Color.BLACK else fg
+                paint.color = if (span.inverse) bgColor else fg
                 canvas.drawText(span.text, x, baseY, paint)
                 col += len
             }
@@ -417,20 +493,22 @@ class TermuxTerminalView(context: Context) : View(context) {
             if (lineIdx == snap.cursorLineIndex) {
                 val cx = padX + snap.cursorCol * charWidth
                 rectTmp.set(cx, topY + 2f, cx + charWidth, topY + lineHeight - 1f)
+                val cursorFill = if (isLightTheme) 0xCC14161A.toInt() else 0xD9FFFFFF.toInt()
+                val cursorStroke = if (isLightTheme) 0x9914161A.toInt() else 0xAAFFFFFF.toInt()
                 if (!hasFocus()) {
                     cursorPaint.style = Paint.Style.STROKE
                     cursorPaint.strokeWidth = 2f
-                    cursorPaint.color = 0xAAFFFFFF.toInt()
+                    cursorPaint.color = cursorStroke
                     canvas.drawRect(rectTmp, cursorPaint)
                     cursorPaint.style = Paint.Style.FILL
                 } else if (cursorVisible) {
                     cursorPaint.style = Paint.Style.FILL
-                    cursorPaint.color = 0xD9FFFFFF.toInt()
+                    cursorPaint.color = cursorFill
                     canvas.drawRect(rectTmp, cursorPaint)
 
                     val chUnder = charAtCol(line.spans, snap.cursorCol)
                     if (chUnder != null && chUnder != ' ') {
-                        textPaint.color = Color.BLACK
+                        textPaint.color = bgColor
                         canvas.drawText(chUnder.toString(), cx, baseY, textPaint)
                     }
                 }
@@ -441,11 +519,11 @@ class TermuxTerminalView(context: Context) : View(context) {
         if (clampedScroll > 0 && totalLines > visRows) {
             val ratio = (visRows.toFloat() / totalLines).coerceIn(0.08f, 1f)
             val trackH = height - padY * 2f
-            val thumbH = max(24f, trackH * ratio)
+            val thumbH = max(28f, trackH * ratio)
             val progress = 1f - (clampedScroll.toFloat() / max(1, totalLines - visRows))
             val thumbTop = padY + progress * (trackH - thumbH)
-            rectTmp.set(width - 6f, thumbTop, width - 2f, thumbTop + thumbH)
-            canvas.drawRoundRect(rectTmp, 2f, 2f, scrollbarPaint)
+            rectTmp.set(width - 7f, thumbTop, width - 2f, thumbTop + thumbH)
+            canvas.drawRoundRect(rectTmp, 3f, 3f, scrollbarPaint)
         }
     }
 
@@ -459,5 +537,10 @@ class TermuxTerminalView(context: Context) : View(context) {
             c += len
         }
         return null
+    }
+
+    companion object {
+        private const val LIGHT_BG = 0xFFFAFAFC.toInt()
+        private const val LIGHT_INK = 0xFF14161A.toInt()
     }
 }

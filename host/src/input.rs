@@ -286,7 +286,34 @@ impl InputSimulator {
     pub fn mouse_move(&self, dx: i16, dy: i16) {
         #[cfg(windows)]
         {
-            self.send_mouse_input(MOUSEEVENTF_MOVE, dx as i32, dy as i32, 0);
+            if dx == 0 && dy == 0 {
+                return;
+            }
+            let max_delta = (dx as i32).abs().max((dy as i32).abs());
+            if max_delta <= 20 {
+                self.send_mouse_input(MOUSEEVENTF_MOVE, dx as i32, dy as i32, 0);
+                return;
+            }
+            // Split larger deltas across sub-steps in one SendInput batch so Windows pointer
+            // acceleration does not spike a single coalesced packet across the screen.
+            let steps = (max_delta / 18).clamp(2, 6);
+            let mut batch: Vec<INPUT> = Vec::with_capacity(steps as usize);
+            let mut sent_x = 0i32;
+            let mut sent_y = 0i32;
+            let total_x = dx as i32;
+            let total_y = dy as i32;
+            for i in 1..=steps {
+                let target_x = (total_x * i) / steps;
+                let target_y = (total_y * i) / steps;
+                let step_x = target_x - sent_x;
+                let step_y = target_y - sent_y;
+                if step_x != 0 || step_y != 0 {
+                    batch.push(Self::make_mouse_input(MOUSEEVENTF_MOVE, step_x, step_y, 0));
+                    sent_x = target_x;
+                    sent_y = target_y;
+                }
+            }
+            Self::send_batch(&batch);
         }
     }
 

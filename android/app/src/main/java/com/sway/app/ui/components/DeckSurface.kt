@@ -6,7 +6,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -16,11 +15,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.systemBarsPadding
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardReturn
 import androidx.compose.material.icons.automirrored.filled.Redo
 import androidx.compose.material.icons.automirrored.filled.Undo
+import androidx.compose.material.icons.automirrored.filled.ViewSidebar
 import androidx.compose.material.icons.automirrored.filled.VolumeDown
 import androidx.compose.material.icons.automirrored.filled.VolumeMute
 import androidx.compose.material.icons.automirrored.filled.VolumeUp
@@ -36,7 +37,6 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.SwitchRight
 import androidx.compose.material.icons.filled.Tune
-import androidx.compose.material.icons.filled.ViewSidebar
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconButtonDefaults
@@ -54,19 +54,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sway.app.model.InputEvent
 import com.sway.app.ui.screens.ControlMode
-import com.sway.app.ui.theme.BackgroundDark
-import com.sway.app.ui.theme.SurfaceCard
-import com.sway.app.ui.theme.SurfaceCardBorder
-import com.sway.app.ui.theme.SurfaceDark
-import com.sway.app.ui.theme.TextSecondary
+import com.sway.app.ui.theme.SwayTheme
 
 /**
- * Clean 1ms trackpad + compact macro pad (`Media` · `Window` · `Edit`) with zero video overhead.
+ * Clean 1ms trackpad + compact pastel macro pad (`Media` · `Window` · `Edit`) themed for both
+ * Light & Dark modes.
  */
 @Composable
 fun DeckSurface(
@@ -79,6 +77,7 @@ fun DeckSurface(
     onOpenKeyboard: () -> Unit,
     onOpenTools: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     var selectedCategory by remember { mutableIntStateOf(0) }
     var isDragLocked by remember { mutableStateOf(false) }
     val categories = listOf("Media", "Window", "Edit")
@@ -94,12 +93,12 @@ fun DeckSurface(
     Column(
         modifier = modifier
             .fillMaxSize()
-            .background(BackgroundDark)
+            .background(colors.background)
             .systemBarsPadding()
             .padding(horizontal = 12.dp, vertical = 10.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // Unified Clean Header
+        // Unified Header
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -114,16 +113,16 @@ fun DeckSurface(
                 IconButton(
                     onClick = onOpenKeyboard,
                     modifier = Modifier.size(34.dp),
-                    colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
+                    colors = IconButtonDefaults.iconButtonColors(containerColor = colors.surface)
                 ) {
-                    Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                 }
                 IconButton(
                     onClick = onOpenTools,
                     modifier = Modifier.size(34.dp),
-                    colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
+                    colors = IconButtonDefaults.iconButtonColors(containerColor = colors.surface)
                 ) {
-                    Icon(Icons.Default.Tune, contentDescription = "Tools", tint = Color.White, modifier = Modifier.size(18.dp))
+                    Icon(Icons.Default.Tune, contentDescription = "Tools", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                 }
             }
         }
@@ -176,9 +175,9 @@ fun DeckSurface(
                         onInputEvent(InputEvent.MouseUp(InputEvent.MouseDown.BUTTON_LEFT))
                     }
                 },
-                color = if (isDragLocked) Color.White else SurfaceCard,
-                shape = RoundedCornerShape(10.dp),
-                border = BorderStroke(1.dp, if (isDragLocked) Color.White else SurfaceCardBorder),
+                color = if (isDragLocked) colors.primary else colors.card,
+                shape = RoundedCornerShape(14.dp),
+                border = BorderStroke(1.dp, if (isDragLocked) colors.primary else colors.cardBorder),
                 modifier = Modifier.weight(1.1f)
             ) {
                 Box(
@@ -189,7 +188,7 @@ fun DeckSurface(
                         if (isDragLocked) "DRAG ON" else "DRAG",
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Bold,
-                        color = if (isDragLocked) Color.Black else TextSecondary
+                        color = if (isDragLocked) colors.onPrimary else colors.textSecondary
                     )
                 }
             }
@@ -213,9 +212,9 @@ fun DeckSurface(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(10.dp))
-                .background(SurfaceDark)
-                .border(1.dp, SurfaceCardBorder, RoundedCornerShape(10.dp))
+                .clip(RoundedCornerShape(14.dp))
+                .background(colors.surfaceVariant)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(14.dp))
                 .padding(3.dp),
             horizontalArrangement = Arrangement.spacedBy(4.dp)
         ) {
@@ -223,8 +222,8 @@ fun DeckSurface(
                 val isSelected = selectedCategory == index
                 Surface(
                     onClick = { selectedCategory = index },
-                    color = if (isSelected) Color.White else Color.Transparent,
-                    shape = RoundedCornerShape(8.dp),
+                    color = if (isSelected) colors.primary else Color.Transparent,
+                    shape = RoundedCornerShape(11.dp),
                     modifier = Modifier.weight(1f)
                 ) {
                     Box(
@@ -233,7 +232,7 @@ fun DeckSurface(
                     ) {
                         Text(
                             text = cat,
-                            color = if (isSelected) Color.Black else TextSecondary,
+                            color = if (isSelected) colors.onPrimary else colors.textSecondary,
                             fontSize = 11.sp,
                             fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium
                         )
@@ -242,85 +241,85 @@ fun DeckSurface(
             }
         }
 
-        // Compact 2-Row Macro Grid
+        // Pastel-Tinted 2-Row Macro Grid
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .clip(RoundedCornerShape(12.dp))
-                .background(SurfaceDark)
-                .border(1.dp, SurfaceCardBorder, RoundedCornerShape(12.dp))
+                .clip(RoundedCornerShape(18.dp))
+                .background(colors.surface)
+                .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
                 .padding(8.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             when (selectedCategory) {
-                0 -> { // Media
+                0 -> { // Media (Mint tint)
                     DeckRow {
-                        DeckToolButton("Play/Pause", Icons.Default.PlayArrow) {
+                        DeckToolButton("Play/Pause", Icons.Default.PlayArrow, colors.tintMint, colors.tintMintIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.MEDIA_PLAY_PAUSE))
                         }
-                        DeckToolButton("Prev", Icons.Default.SkipPrevious) {
+                        DeckToolButton("Prev", Icons.Default.SkipPrevious, colors.tintMint, colors.tintMintIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.MEDIA_PREV))
                         }
-                        DeckToolButton("Next", Icons.Default.SkipNext) {
+                        DeckToolButton("Next", Icons.Default.SkipNext, colors.tintMint, colors.tintMintIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.MEDIA_NEXT))
                         }
                     }
                     DeckRow {
-                        DeckToolButton("Vol -", Icons.AutoMirrored.Filled.VolumeDown) {
+                        DeckToolButton("Vol -", Icons.AutoMirrored.Filled.VolumeDown, colors.tintMint, colors.tintMintIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.VOLUME_DOWN))
                         }
-                        DeckToolButton("Mute", Icons.AutoMirrored.Filled.VolumeMute) {
+                        DeckToolButton("Mute", Icons.AutoMirrored.Filled.VolumeMute, colors.tintAmber, colors.tintAmberIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.VOLUME_MUTE))
                         }
-                        DeckToolButton("Vol +", Icons.AutoMirrored.Filled.VolumeUp) {
+                        DeckToolButton("Vol +", Icons.AutoMirrored.Filled.VolumeUp, colors.tintMint, colors.tintMintIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.VOLUME_UP))
                         }
                     }
                 }
-                1 -> { // Window
+                1 -> { // Window (Blue tint)
                     DeckRow {
-                        DeckToolButton("Alt+Tab", Icons.Default.SwitchRight) {
+                        DeckToolButton("Alt+Tab", Icons.Default.SwitchRight, colors.tintBlue, colors.tintBlueIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.ALT_TAB))
                         }
-                        DeckToolButton("Desktop", Icons.Default.DesktopWindows) {
+                        DeckToolButton("Desktop", Icons.Default.DesktopWindows, colors.tintBlue, colors.tintBlueIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.SHOW_DESKTOP))
                         }
-                        DeckToolButton("Task View", Icons.Default.Layers) {
+                        DeckToolButton("Task View", Icons.Default.Layers, colors.tintBlue, colors.tintBlueIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.WIN_TAB))
                         }
                     }
                     DeckRow {
-                        DeckToolButton("Snap Left", Icons.Default.ViewSidebar) {
+                        DeckToolButton("Snap Left", Icons.AutoMirrored.Filled.ViewSidebar, colors.tintBlue, colors.tintBlueIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.SNAP_LEFT))
                         }
-                        DeckToolButton("Snap Right", Icons.Default.ViewSidebar) {
+                        DeckToolButton("Snap Right", Icons.AutoMirrored.Filled.ViewSidebar, colors.tintBlue, colors.tintBlueIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.SNAP_RIGHT))
                         }
-                        DeckToolButton("Close", Icons.Default.Close) {
+                        DeckToolButton("Close", Icons.Default.Close, colors.tintRose, colors.tintRoseIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.CLOSE_WINDOW))
                         }
                     }
                 }
-                else -> { // Edit
+                else -> { // Edit (Purple tint)
                     DeckRow {
-                        DeckToolButton("Copy", Icons.Default.ContentCopy) {
+                        DeckToolButton("Copy", Icons.Default.ContentCopy, colors.tintPurple, colors.tintPurpleIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.EDIT_COPY))
                         }
-                        DeckToolButton("Paste", Icons.Default.ContentPaste) {
+                        DeckToolButton("Paste", Icons.Default.ContentPaste, colors.tintPurple, colors.tintPurpleIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.EDIT_PASTE))
                         }
-                        DeckToolButton("Cut", Icons.Default.ContentCut) {
+                        DeckToolButton("Cut", Icons.Default.ContentCut, colors.tintPurple, colors.tintPurpleIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.EDIT_CUT))
                         }
                     }
                     DeckRow {
-                        DeckToolButton("Undo", Icons.AutoMirrored.Filled.Undo) {
+                        DeckToolButton("Undo", Icons.AutoMirrored.Filled.Undo, colors.tintPurple, colors.tintPurpleIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.EDIT_UNDO))
                         }
-                        DeckToolButton("Redo", Icons.AutoMirrored.Filled.Redo) {
+                        DeckToolButton("Redo", Icons.AutoMirrored.Filled.Redo, colors.tintPurple, colors.tintPurpleIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.EDIT_REDO))
                         }
-                        DeckToolButton("Enter", Icons.AutoMirrored.Filled.KeyboardReturn) {
+                        DeckToolButton("Enter", Icons.AutoMirrored.Filled.KeyboardReturn, colors.tintPurple, colors.tintPurpleIcon) {
                             onInputEvent(InputEvent.SystemCommand(InputEvent.SystemCommand.KEY_ENTER))
                         }
                     }
@@ -343,22 +342,33 @@ private fun DeckRow(content: @Composable RowScope.() -> Unit) {
 private fun RowScope.DeckToolButton(
     label: String,
     icon: ImageVector,
+    badgeBg: Color,
+    badgeTint: Color,
     onClick: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     Surface(
         onClick = onClick,
-        color = SurfaceCard,
-        shape = RoundedCornerShape(10.dp),
-        border = BorderStroke(1.dp, SurfaceCardBorder),
+        color = colors.card,
+        shape = RoundedCornerShape(14.dp),
+        border = BorderStroke(1.dp, colors.cardBorder),
         modifier = Modifier.weight(1f)
     ) {
         Column(
             modifier = Modifier.padding(vertical = 10.dp, horizontal = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
-            Icon(icon, contentDescription = label, tint = Color.White, modifier = Modifier.size(18.dp))
-            Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = Color.White, maxLines = 1)
+            Box(
+                modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .background(badgeBg),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(icon, contentDescription = label, tint = badgeTint, modifier = Modifier.size(16.dp))
+            }
+            Text(label, fontSize = 10.sp, fontWeight = FontWeight.SemiBold, color = colors.textPrimary, maxLines = 1)
         }
     }
 }
@@ -371,12 +381,14 @@ fun MouseButton(
     onDown: () -> Unit,
     onUp: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     var isPressed by remember { mutableStateOf(false) }
+    val active = isActive || isPressed
     Box(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (isActive || isPressed) Color.White else SurfaceCard)
-            .border(1.dp, if (isActive || isPressed) Color.White else SurfaceCardBorder, RoundedCornerShape(10.dp))
+            .clip(RoundedCornerShape(14.dp))
+            .background(if (active) colors.primary else colors.card)
+            .border(1.dp, if (active) colors.primary else colors.cardBorder, RoundedCornerShape(14.dp))
             .pointerInput(isActive) {
                 awaitEachGesture {
                     awaitFirstDown()
@@ -409,7 +421,7 @@ fun MouseButton(
             text = label,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold,
-            color = if (isActive || isPressed) Color.Black else Color.White,
+            color = if (active) colors.onPrimary else colors.textPrimary,
             letterSpacing = 0.5.sp
         )
     }

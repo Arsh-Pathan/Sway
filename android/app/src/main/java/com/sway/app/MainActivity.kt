@@ -23,7 +23,6 @@ import com.sway.app.network.SignalingClient
 import com.sway.app.ui.screens.PairingScreen
 import com.sway.app.ui.screens.SessionScreen
 import com.sway.app.ui.screens.isPrivateOrLocalEndpoint
-import com.sway.app.ui.theme.BackgroundDark
 import com.sway.app.ui.theme.SwayTheme
 import com.sway.app.util.NotificationHelper
 import com.sway.app.webrtc.RtcConnectionState
@@ -60,16 +59,25 @@ class MainActivity : ComponentActivity() {
         tryAutoConnect()
 
         setContent {
-            SwayTheme {
+            val prefs = remember { getSharedPreferences("sway_prefs", Context.MODE_PRIVATE) }
+            var isDarkTheme by remember { mutableStateOf(prefs.getBoolean("pref_dark_theme", true)) }
+            val toggleTheme: (Boolean) -> Unit = { dark ->
+                isDarkTheme = dark
+                prefs.edit().putBoolean("pref_dark_theme", dark).apply()
+            }
+
+            SwayTheme(darkTheme = isDarkTheme) {
                 Surface(
                     modifier = Modifier.fillMaxSize(),
-                    color = BackgroundDark
+                    color = SwayTheme.colors.background
                 ) {
                     val inSession by inSessionState
 
                     if (inSession && webRtcManager != null) {
                         SessionScreen(
                             webRtcManager = webRtcManager!!,
+                            isDarkTheme = isDarkTheme,
+                            onSetDarkTheme = toggleTheme,
                             onDisconnect = {
                                 userDisconnected = true
                                 inSessionState.value = false
@@ -78,6 +86,8 @@ class MainActivity : ComponentActivity() {
                         )
                     } else {
                         PairingScreen(
+                            isDarkTheme = isDarkTheme,
+                            onToggleTheme = { toggleTheme(!isDarkTheme) },
                             onConnect = { serverUrl, deviceId, token ->
                                 userDisconnected = false
                                 connectToHost(serverUrl, deviceId, token)

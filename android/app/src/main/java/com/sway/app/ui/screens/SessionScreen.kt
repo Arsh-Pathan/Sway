@@ -156,13 +156,14 @@ private fun PerformanceHud(
     rttFlow: kotlinx.coroutines.flow.StateFlow<Int>,
     isDeckMode: Boolean
 ) {
+    val colors = SwayTheme.colors
     val liveFps by fpsFlow.collectAsState()
     val liveRtt by rttFlow.collectAsState()
 
     Surface(
-        color = SurfaceDark,
+        color = colors.surface,
         shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
     ) {
         Row(
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
@@ -173,13 +174,13 @@ private fun PerformanceHud(
                 modifier = Modifier
                     .size(7.dp)
                     .clip(CircleShape)
-                    .background(Color.White)
+                    .background(if (liveFps > 0) Color(0xFF22C55E) else colors.textMuted)
             )
             Text(
                 text = if (isDeckMode) "DECK 1ms" else "$liveFps FPS · ${liveRtt}ms",
                 fontSize = 11.sp,
                 fontWeight = FontWeight.Bold,
-                color = Color.White
+                color = colors.textPrimary
             )
         }
     }
@@ -191,16 +192,17 @@ private fun BoxScope.ConnectionOverlayCard(
     onReconnect: () -> Unit,
     onDisconnect: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     Surface(
         modifier = Modifier
             .align(Alignment.Center)
             .padding(16.dp),
-        color = SurfaceDark.copy(alpha = 0.95f),
-        shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
+        color = colors.card.copy(alpha = 0.96f),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, colors.cardBorder)
     ) {
         Column(
-            modifier = Modifier.padding(16.dp),
+            modifier = Modifier.padding(18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
@@ -220,23 +222,23 @@ private fun BoxScope.ConnectionOverlayCard(
             Text(
                 text = statusMsg,
                 style = Typography.bodyMedium,
-                color = Color.White,
+                color = colors.textPrimary,
                 textAlign = androidx.compose.ui.text.style.TextAlign.Center
             )
             if (rtcState is RtcConnectionState.Failed || rtcState is RtcConnectionState.Disconnected) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     Button(
                         onClick = onReconnect,
-                        colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-                        shape = RoundedCornerShape(8.dp)
+                        colors = ButtonDefaults.buttonColors(containerColor = colors.primary),
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("Retry", color = Color.Black, fontWeight = FontWeight.Bold)
+                        Text("Retry", color = colors.onPrimary, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = onDisconnect,
-                        shape = RoundedCornerShape(8.dp)
+                        shape = RoundedCornerShape(10.dp)
                     ) {
-                        Text("Exit", color = Color.White, fontWeight = FontWeight.Bold)
+                        Text("Exit", color = colors.textPrimary, fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -515,8 +517,11 @@ private fun DesktopStreamView(
 @Composable
 fun SessionScreen(
     webRtcManager: WebRtcManager,
+    isDarkTheme: Boolean = true,
+    onSetDarkTheme: (Boolean) -> Unit = {},
     onDisconnect: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     val configuration = LocalConfiguration.current
     val isLandscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE
     val context = LocalContext.current
@@ -536,7 +541,7 @@ fun SessionScreen(
     var zoomOffsetX by remember { mutableFloatStateOf(0f) }
     var zoomOffsetY by remember { mutableFloatStateOf(0f) }
 
-    var sensitivity by remember { mutableFloatStateOf(1.2f) }
+    var sensitivity by remember { mutableFloatStateOf(1.0f) }
     var scrollSpeed by remember { mutableFloatStateOf(1.0f) }
     var hapticsEnabled by remember { mutableStateOf(true) }
     var currentQuality by remember { mutableStateOf<Byte>(InputEvent.SetQuality.TURBO) }
@@ -741,7 +746,15 @@ fun SessionScreen(
     }
 
     BackHandler {
-        handleDisconnect()
+        when {
+            showControlCenter -> showControlCenter = false
+            isPanelHidden -> isPanelHidden = false
+            controlMode != ControlMode.TRACKPAD -> {
+                keyboardController?.hide()
+                controlMode = ControlMode.TRACKPAD
+            }
+            else -> handleDisconnect()
+        }
     }
 
     DisposableEffect(Unit) {
@@ -753,7 +766,7 @@ fun SessionScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(BackgroundDark)
+            .background(colors.background)
     ) {
         if (controlMode == ControlMode.TERMINAL) {
             TerminalSurface(
@@ -761,10 +774,10 @@ fun SessionScreen(
                 rtcState = rtcState,
                 hapticsEnabled = hapticsEnabled,
                 onSwitchToScreen = {
+                    keyboardController?.hide()
                     controlMode = ControlMode.TRACKPAD
                 },
-                onOpenTools = { showControlCenter = true },
-                onDisconnect = { handleDisconnect() }
+                onOpenTools = { showControlCenter = true }
             )
         } else if (controlMode == ControlMode.DECK) {
             DeckSurface(
@@ -1114,16 +1127,16 @@ fun SessionScreen(
                                 keyboardController?.show()
                             },
                             modifier = Modifier.size(34.dp),
-                            colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
+                            colors = IconButtonDefaults.iconButtonColors(containerColor = colors.surface)
                         ) {
-                            Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                         }
                         IconButton(
                             onClick = { showControlCenter = true },
                             modifier = Modifier.size(34.dp),
-                            colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
+                            colors = IconButtonDefaults.iconButtonColors(containerColor = colors.surface)
                         ) {
-                            Icon(Icons.Default.Tune, contentDescription = "Tools", tint = Color.White, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Tune, contentDescription = "Tools", tint = colors.textPrimary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
@@ -1141,12 +1154,12 @@ fun SessionScreen(
                             modifier = Modifier
                                 .size(6.dp)
                                 .clip(CircleShape)
-                                .background(Color.White)
+                                .background(colors.tintPurpleIcon)
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
                             text = "Laptop screen is stealth black",
-                            color = TextSecondary,
+                            color = colors.textSecondary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -1158,8 +1171,8 @@ fun SessionScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f)
-                        .clip(MaterialTheme.shapes.large)
-                        .background(SurfaceDark)
+                        .clip(RoundedCornerShape(22.dp))
+                        .background(if (colors.isDark) SurfaceDark else Color(0xFF101216))
                 ) {
                     if (webRtcManager.isDirectLocal) {
                         DesktopStreamView(
@@ -1169,7 +1182,7 @@ fun SessionScreen(
                             zoomScale = zoomScale,
                             zoomOffsetX = zoomOffsetX,
                             zoomOffsetY = zoomOffsetY,
-                            enableDirectTap = true,
+                            enableDirectTap = false,
                             onZoomChange = { z, ox, oy ->
                                 zoomScale = z
                                 zoomOffsetX = ox
@@ -1292,9 +1305,9 @@ fun SessionScreen(
                                     webRtcManager.sendInput(InputEvent.MouseUp(InputEvent.MouseDown.BUTTON_LEFT))
                                 }
                             },
-                            color = if (isTrackpadDragLocked) Color.White else SurfaceCard,
-                            shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, if (isTrackpadDragLocked) Color.White else SurfaceCardBorder),
+                            color = if (isTrackpadDragLocked) colors.primary else colors.card,
+                            shape = RoundedCornerShape(14.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, if (isTrackpadDragLocked) colors.primary else colors.cardBorder),
                             modifier = Modifier.weight(1.1f)
                         ) {
                             Box(
@@ -1305,7 +1318,7 @@ fun SessionScreen(
                                     if (isTrackpadDragLocked) "DRAG [ON]" else "DRAG LOCK",
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
-                                    color = if (isTrackpadDragLocked) Color.Black else TextSecondary
+                                    color = if (isTrackpadDragLocked) colors.onPrimary else colors.textSecondary
                                 )
                             }
                         }
@@ -1411,6 +1424,7 @@ fun SessionScreen(
         if (showControlCenter) {
             ControlCenterSheet(
                 controlMode = controlMode,
+                isDarkTheme = isDarkTheme,
                 isVerticalPc = isVerticalPcMode,
                 isPrivacyEnabled = privacyCurtainActive,
                 viewFitMode = viewFitMode,
@@ -1429,6 +1443,7 @@ fun SessionScreen(
                     }
                     controlMode = mode
                 },
+                onSetDarkTheme = onSetDarkTheme,
                 onToggleVerticalPc = { toggleVerticalPcMode() },
                 onTogglePrivacyCurtain = { enabled ->
                     privacyCurtainActive = enabled

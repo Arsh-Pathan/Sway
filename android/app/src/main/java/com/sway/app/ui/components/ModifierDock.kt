@@ -23,19 +23,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.sway.app.model.InputEvent
-import com.sway.app.ui.theme.AccentWhite
-import com.sway.app.ui.theme.KeyModifierActive
-import com.sway.app.ui.theme.KeyModifierInactive
-import com.sway.app.ui.theme.SurfaceCard
-import com.sway.app.ui.theme.SurfaceCardBorder
-import com.sway.app.ui.theme.SurfaceDark
-import com.sway.app.ui.theme.TextPrimary
+import com.sway.app.ui.theme.SwayTheme
 
 const val VK_BACK: Short = 0x08
 const val VK_TAB: Short = 0x09
@@ -60,6 +53,8 @@ fun ModifierDock(
     onClearModifiers: () -> Unit = {},
     onInputEvent: (InputEvent) -> Unit
 ) {
+    val colors = SwayTheme.colors
+
     fun calculateModifierMask(): Byte {
         var mask = 0
         if (ctrlActive) mask = mask or 0x01
@@ -81,10 +76,10 @@ fun ModifierDock(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(14.dp))
-            .background(SurfaceDark)
-            .border(1.dp, SurfaceCardBorder, RoundedCornerShape(14.dp))
-            .padding(6.dp),
+            .clip(RoundedCornerShape(18.dp))
+            .background(colors.surface)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(18.dp))
+            .padding(7.dp),
         verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Row(
@@ -120,12 +115,13 @@ fun ModifierKeyButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     Box(
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (isActive) KeyModifierActive else KeyModifierInactive)
-            .border(1.dp, if (isActive) AccentWhite else SurfaceCardBorder, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (isActive) colors.keyActive else colors.surfaceVariant)
+            .border(1.dp, if (isActive) colors.primary else colors.cardBorder, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -133,7 +129,7 @@ fun ModifierKeyButton(
             text = label,
             fontSize = 11.sp,
             fontWeight = FontWeight.Bold,
-            color = if (isActive) Color.Black else TextPrimary
+            color = if (isActive) colors.onPrimary else colors.textPrimary
         )
     }
 }
@@ -144,12 +140,13 @@ fun ActionKeyButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     Box(
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceCard)
-            .border(1.dp, SurfaceCardBorder, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.card)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
@@ -157,7 +154,7 @@ fun ActionKeyButton(
             text = label,
             fontSize = 11.sp,
             fontWeight = FontWeight.SemiBold,
-            color = TextPrimary
+            color = colors.textPrimary
         )
     }
 }
@@ -168,19 +165,20 @@ private fun DockIconButton(
     modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
+    val colors = SwayTheme.colors
     Box(
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(SurfaceCard)
-            .border(1.dp, SurfaceCardBorder, RoundedCornerShape(8.dp))
+            .clip(RoundedCornerShape(10.dp))
+            .background(colors.card)
+            .border(1.dp, colors.cardBorder, RoundedCornerShape(10.dp))
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = TextPrimary,
+            tint = colors.textPrimary,
             modifier = Modifier.size(17.dp)
         )
     }

@@ -31,7 +31,7 @@ data class TerminalSnapshot(
 class TerminalEmulator(
     initialCols: Int = 80,
     initialRows: Int = 24,
-    private val maxScrollback: Int = 1000
+    private val maxScrollback: Int = 2000
 ) {
     private enum class ParseState {
         NORMAL,
@@ -419,7 +419,23 @@ class TerminalEmulator(
                         clearRange(cursorRow, 0, cursorCol + 1)
                     }
                     2, 3 -> {
-                        if (mode == 3 && !usingAltScreen) mainScrollback.clear()
+                        if (mode == 2 && !usingAltScreen) {
+                            var lastNonBlank = -1
+                            for (r in rows - 1 downTo 0) {
+                                if (!isRowBlank(grid[r])) {
+                                    lastNonBlank = r
+                                    break
+                                }
+                            }
+                            for (r in 0..lastNonBlank) {
+                                mainScrollback.addLast(grid[r].map { it.copy() }.toTypedArray())
+                                while (mainScrollback.size > maxScrollback) {
+                                    mainScrollback.removeFirst()
+                                }
+                            }
+                        } else if (mode == 3 && !usingAltScreen) {
+                            mainScrollback.clear()
+                        }
                         for (r in 0 until rows) clearRow(grid[r])
                     }
                 }
