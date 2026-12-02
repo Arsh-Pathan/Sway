@@ -49,6 +49,7 @@ class WebRtcManager(
     val rttMs = signalingClient.rttMs
     val monitorCount = signalingClient.monitorCount
     val textFocusEvents = signalingClient.textFocusEvents
+    val terminalOutput = signalingClient.terminalOutput
 
     fun setFrameListener(listener: (() -> Unit)?) {
         signalingClient.frameListener = listener

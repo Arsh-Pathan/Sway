@@ -22,6 +22,10 @@ pub enum InputPacket {
     SetStreaming { enabled: bool },
     SetAudioConfig { speaker_enabled: bool, mic_enabled: bool },
     SetViewport { max_dim: u16 },
+    TerminalStart { shell: u8, cols: u16, rows: u16 },
+    TerminalInput { data: Vec<u8> },
+    TerminalResize { cols: u16, rows: u16 },
+    TerminalStop,
 }
 
 #[derive(Debug, Error)]
@@ -41,6 +45,7 @@ pub enum ProtocolError {
 }
 
 const MAX_TEXT_PAYLOAD_LEN: usize = 32 * 1024; // 32KB max safe text payload
+const MAX_TERMINAL_INPUT_LEN: usize = 16 * 1024; // 16KB max raw terminal input chunk
 
 impl InputPacket {
     pub fn parse(buf: &[u8]) -> Result<Self, ProtocolError> {
@@ -160,6 +165,33 @@ impl InputPacket {
                 let max_dim = rdr.read_u16::<LittleEndian>()?.clamp(480, 3840);
                 Ok(InputPacket::SetViewport { max_dim })
             }
+            0x13 => {
+                let shell = rdr.read_u8()?;
+                if shell > 2 {
+                    return Err(ProtocolError::InvalidParameter("invalid terminal shell"));
+                }
+                let cols = rdr.read_u16::<LittleEndian>()?.clamp(20, 300);
+                let rows = rdr.read_u16::<LittleEndian>()?.clamp(5, 120);
+                Ok(InputPacket::TerminalStart { shell, cols, rows })
+            }
+            0x14 => {
+                let len = rdr.read_u16::<LittleEndian>()? as usize;
+                if len > MAX_TERMINAL_INPUT_LEN {
+                    return Err(ProtocolError::PayloadTooLarge(len));
+                }
+                if buf.len() < 3 + len {
+                    return Err(ProtocolError::TooShort);
+                }
+                Ok(InputPacket::TerminalInput {
+                    data: buf[3..3 + len].to_vec(),
+                })
+            }
+            0x15 => {
+                let cols = rdr.read_u16::<LittleEndian>()?.clamp(20, 300);
+                let rows = rdr.read_u16::<LittleEndian>()?.clamp(5, 120);
+                Ok(InputPacket::TerminalResize { cols, rows })
+            }
+            0x16 => Ok(InputPacket::TerminalStop),
             _ => Err(ProtocolError::UnknownOpCode(opcode)),
         }
     }
@@ -273,5 +305,48 @@ mod tests {
         assert!(InputPacket::parse(&[0x0F, 101]).is_err());
         assert!(InputPacket::parse(&[0x0F, 51]).is_ok());
         assert!(InputPacket::parse(&[0x0F, 39]).is_ok());
+    }
+
+    #[test]
+    fn test_parse_terminal_packets() {
+        // TerminalStart: shell=0 (WSL), cols=80, rows=24
+        let start = vec![0x13, 0x00, 0x50, 0x00, 0x18, 0x00];
+        assert_eq!(
+            InputPacket::parse(&start).unwrap(),
+            InputPacket::TerminalStart { shell: 0, cols: 80, rows: 24 }
+        );
+
+        // TerminalStart clamping + invalid shell rejection
+        let clamped = vec![0x13, 0x02, 0x05, 0x00, 0x00, 0x02]; // cols=5->20, rows=512->120
+        assert_eq!(
+            InputPacket::parse(&clamped).unwrap(),
+            InputPacket::TerminalStart { shell: 2, cols: 20, rows: 120 }
+        );
+        assert!(InputPacket::parse(&[0x13, 0x03, 0x50, 0x00, 0x18, 0x00]).is_err());
+
+        // TerminalInput: raw control bytes + UTF-8
+        let mut inp = vec![0x14, 0x04, 0x00];
+        inp.extend_from_slice(b"ls\x03\r");
+        assert_eq!(
+            InputPacket::parse(&inp).unwrap(),
+            InputPacket::TerminalInput { data: b"ls\x03\r".to_vec() }
+        );
+
+        // Oversized TerminalInput (> 16KB) rejected
+        let oversized = vec![0x14, 0x01, 0x40]; // 16385 bytes
+        assert!(matches!(
+            InputPacket::parse(&oversized),
+            Err(ProtocolError::PayloadTooLarge(16385))
+        ));
+
+        // TerminalResize
+        let resize = vec![0x15, 0x78, 0x00, 0x28, 0x00]; // 120x40
+        assert_eq!(
+            InputPacket::parse(&resize).unwrap(),
+            InputPacket::TerminalResize { cols: 120, rows: 40 }
+        );
+
+        // TerminalStop
+        assert_eq!(InputPacket::parse(&[0x16]).unwrap(), InputPacket::TerminalStop);
     }
 }

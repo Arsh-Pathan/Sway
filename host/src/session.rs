@@ -16,6 +16,7 @@ use crate::input::InputSimulator;
 use crate::power::SessionGuard;
 use crate::privacy::PrivacyCurtain;
 use crate::protocol::InputPacket;
+use crate::terminal::{terminal_frame, TerminalSession};
 
 /// Maps the 4 wire quality modes (0 TURBO, 1 DATA_SAVER, 2 BALANCED, 3 NATIVE) to a JPEG quality
 /// and frame interval. `lan` links can afford a higher quality and 60 FPS native mode than WAN.
@@ -186,6 +187,7 @@ pub struct SessionCtx {
     pub ctrl_tx: mpsc::Sender<Message>,
     pub audio_tx: mpsc::Sender<Vec<u8>>,
     audio: Option<AudioHandle>,
+    terminal: Option<TerminalSession>,
 }
 
 impl SessionCtx {
@@ -196,7 +198,11 @@ impl SessionCtx {
         ctrl_tx: mpsc::Sender<Message>,
         audio_tx: mpsc::Sender<Vec<u8>>,
     ) -> Self {
-        Self { sim, privacy, state, ctrl_tx, audio_tx, audio: None }
+        Self { sim, privacy, state, ctrl_tx, audio_tx, audio: None, terminal: None }
+    }
+
+    pub fn stop_terminal(&mut self) {
+        self.terminal = None;
     }
 
     /// Slow Win32 calls (display mode, clipboard, monitor enumeration) run off the async workers.
@@ -250,6 +256,32 @@ impl SessionCtx {
                 } else {
                     self.audio = None; // Drop stops the thread via its own token
                 }
+            }
+            InputPacket::TerminalStart { shell, cols, rows } => {
+                self.terminal = None;
+                match TerminalSession::start(shell, cols, rows, self.ctrl_tx.clone()) {
+                    Ok(term) => {
+                        self.terminal = Some(term);
+                    }
+                    Err(e) => {
+                        tracing::warn!("Terminal start failed: {}", e);
+                        let msg = format!("\r\n\x1b[31m[Terminal error: {}]\x1b[0m\r\n", e);
+                        let _ = self.ctrl_tx.try_send(terminal_frame(msg.as_bytes()));
+                    }
+                }
+            }
+            InputPacket::TerminalInput { data } => {
+                if let Some(term) = &self.terminal {
+                    term.write(&data);
+                }
+            }
+            InputPacket::TerminalResize { cols, rows } => {
+                if let Some(term) = &self.terminal {
+                    term.resize(cols, rows);
+                }
+            }
+            InputPacket::TerminalStop => {
+                self.terminal = None;
             }
             p @ (InputPacket::ChangeResolution { .. }
             | InputPacket::ChangeOrientation { .. }

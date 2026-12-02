@@ -391,7 +391,7 @@ async fn handle_ws(
     };
     let (write, mut read) = ws.split();
     let (frame_tx, frame_rx) = tokio::sync::watch::channel::<Option<Vec<u8>>>(None);
-    let (ctrl_tx, ctrl_rx) = mpsc::channel::<Message>(64);
+    let (ctrl_tx, ctrl_rx) = mpsc::channel::<Message>(256);
     let (audio_tx, audio_rx) = mpsc::channel::<Vec<u8>>(16);
     let writer = spawn_writer(write, ctrl_rx, audio_rx, frame_rx);
 

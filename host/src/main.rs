@@ -10,6 +10,7 @@ mod privacy;
 mod protocol;
 mod session;
 mod signaling;
+mod terminal;
 
 use std::env;
 use std::sync::Arc;

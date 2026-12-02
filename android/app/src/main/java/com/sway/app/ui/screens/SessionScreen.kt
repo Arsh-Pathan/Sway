@@ -61,6 +61,7 @@ import com.sway.app.ui.components.ModifierDock
 import com.sway.app.ui.components.QuickActionsSheet
 import com.sway.app.ui.components.ResolutionSheet
 import com.sway.app.ui.components.SettingsSheet
+import com.sway.app.ui.components.TerminalSurface
 import com.sway.app.ui.components.TrackpadSurface
 import com.sway.app.ui.theme.*
 import com.sway.app.webrtc.RtcConnectionState
@@ -70,7 +71,8 @@ import org.webrtc.SurfaceViewRenderer
 
 enum class ControlMode {
     TRACKPAD,
-    DECK
+    DECK,
+    TERMINAL
 }
 
 enum class ViewFitMode {
@@ -528,6 +530,7 @@ fun SessionScreen(
 
     var controlMode by remember { mutableStateOf(ControlMode.TRACKPAD) }
     var privacyCurtainActive by remember { mutableStateOf(false) }
+    var terminalEnabledPrivacy by remember { mutableStateOf(false) }
     var is720pMode by remember { mutableStateOf(false) }
     var isVerticalPcMode by remember { mutableStateOf(false) }
 
@@ -585,11 +588,37 @@ fun SessionScreen(
         }
     }
 
-    LaunchedEffect(controlMode) {
-        if (controlMode == ControlMode.DECK) {
-            webRtcManager.sendInput(InputEvent.SetStreaming(false))
-        } else {
-            webRtcManager.sendInput(InputEvent.SetStreaming(true))
+    LaunchedEffect(controlMode, rtcState) {
+        when (controlMode) {
+            ControlMode.TERMINAL -> {
+                webRtcManager.sendInput(InputEvent.SetStreaming(false))
+                if (!privacyCurtainActive) {
+                    privacyCurtainActive = true
+                    terminalEnabledPrivacy = true
+                    webRtcManager.sendInput(InputEvent.SetPrivacyCurtain(true))
+                } else if (rtcState is RtcConnectionState.Connected) {
+                    webRtcManager.sendInput(InputEvent.SetPrivacyCurtain(true))
+                }
+            }
+            ControlMode.DECK -> {
+                webRtcManager.sendInput(InputEvent.SetStreaming(false))
+            }
+            ControlMode.TRACKPAD -> {
+                webRtcManager.sendInput(InputEvent.SetStreaming(true))
+            }
+        }
+    }
+
+    DisposableEffect(controlMode) {
+        onDispose {
+            if (controlMode == ControlMode.TERMINAL) {
+                webRtcManager.sendInput(InputEvent.TerminalStop)
+                if (terminalEnabledPrivacy) {
+                    terminalEnabledPrivacy = false
+                    privacyCurtainActive = false
+                    webRtcManager.sendInput(InputEvent.SetPrivacyCurtain(false))
+                }
+            }
         }
     }
 
@@ -761,6 +790,14 @@ fun SessionScreen(
                 webRtcManager.sendInput(InputEvent.SetAudioConfig(false, false))
                 Toast.makeText(context, "Preset: Stealth Meeting (PC Screen Black)", Toast.LENGTH_SHORT).show()
             }
+            QuickPreset.STEALTH_TERMINAL -> {
+                controlMode = ControlMode.TERMINAL
+                isSpeakerAudioEnabled = false
+                isMicAudioEnabled = false
+                webRtcManager.signalingClient.audioPlayer.stop()
+                webRtcManager.sendInput(InputEvent.SetAudioConfig(false, false))
+                Toast.makeText(context, "Stealth WSL Mode: Screen Hidden", Toast.LENGTH_SHORT).show()
+            }
         }
         showControlCenter = false
     }
@@ -774,6 +811,7 @@ fun SessionScreen(
         clearModifiers()
         webRtcManager.signalingClient.audioPlayer.stop()
         // Automatically restore physical screen, rotation & resolution upon disconnect
+        webRtcManager.sendInput(InputEvent.TerminalStop)
         webRtcManager.sendInput(InputEvent.SetPrivacyCurtain(false))
         webRtcManager.sendInput(InputEvent.ChangeOrientation(false))
         webRtcManager.sendInput(InputEvent.ChangeResolution(InputEvent.ChangeResolution.DEFAULT))
@@ -799,7 +837,17 @@ fun SessionScreen(
             .fillMaxSize()
             .background(BackgroundDark)
     ) {
-        if (controlMode == ControlMode.DECK) {
+        if (controlMode == ControlMode.TERMINAL) {
+            TerminalSurface(
+                webRtcManager = webRtcManager,
+                rtcState = rtcState,
+                hapticsEnabled = hapticsEnabled,
+                onSwitchToStream = {
+                    controlMode = ControlMode.TRACKPAD
+                },
+                onDisconnect = { handleDisconnect() }
+            )
+        } else if (controlMode == ControlMode.DECK) {
             DeckSurface(
                 sensitivity = sensitivity,
                 scrollSpeed = scrollSpeed,
@@ -987,6 +1035,21 @@ fun SessionScreen(
                                     Text("Shortcuts & Tools", color = Color.White, fontSize = 13.sp)
                                 }
 
+                                // Stealth WSL / CLI Mode
+                                Row(
+                                    modifier = Modifier
+                                        .clickable {
+                                            showLandscapeMenu = false
+                                            applyPreset(QuickPreset.STEALTH_TERMINAL)
+                                        }
+                                        .padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Icon(Icons.Default.Terminal, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Text("Stealth WSL / CLI", color = Color.White, fontSize = 13.sp)
+                                }
+
                                 // Disconnect
                                 Row(
                                     modifier = Modifier
@@ -1133,9 +1196,9 @@ fun SessionScreen(
                         border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             Icon(
                                 if (controlMode == ControlMode.DECK) Icons.Default.Tv else Icons.Default.Gamepad,
@@ -1144,7 +1207,7 @@ fun SessionScreen(
                                 modifier = Modifier.size(14.dp)
                             )
                             Text(
-                                if (controlMode == ControlMode.DECK) "Stream" else "Deck Mode (1ms)",
+                                if (controlMode == ControlMode.DECK) "Stream" else "Deck",
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 color = Color.White
@@ -1153,13 +1216,23 @@ fun SessionScreen(
                     }
 
                     // Quick Action Buttons
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                        // Stealth WSL / CLI Mode (1-tap launch, hides laptop screen)
+                        IconButton(
+                            onClick = { applyPreset(QuickPreset.STEALTH_TERMINAL) },
+                            modifier = Modifier.size(34.dp),
+                            colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
+                        ) {
+                            Icon(Icons.Default.Terminal, contentDescription = "Stealth WSL / CLI", tint = Color.White, modifier = Modifier.size(18.dp))
+                        }
+
                         // Rotate to Landscape Game Controller Mode
                         IconButton(
                             onClick = { toggleOrientation() },
+                            modifier = Modifier.size(34.dp),
                             colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
                         ) {
-                            Icon(Icons.Default.ScreenRotation, contentDescription = "Horizontal Mode", tint = Color.White)
+                            Icon(Icons.Default.ScreenRotation, contentDescription = "Horizontal Mode", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
 
                         // Native Keyboard
@@ -1168,25 +1241,28 @@ fun SessionScreen(
                                 focusRequester.requestFocus()
                                 keyboardController?.show()
                             },
+                            modifier = Modifier.size(34.dp),
                             colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
                         ) {
-                            Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", tint = TextPrimary)
+                            Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", tint = TextPrimary, modifier = Modifier.size(18.dp))
                         }
 
                         // Bottom Slider Trigger: Control Center
                         IconButton(
                             onClick = { showControlCenter = true },
+                            modifier = Modifier.size(34.dp),
                             colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
                         ) {
-                            Icon(Icons.Default.Tune, contentDescription = "Control Center", tint = Color.White)
+                            Icon(Icons.Default.Tune, contentDescription = "Control Center", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
 
                         // Fullscreen toggle
                         IconButton(
                             onClick = { isPanelHidden = true },
+                            modifier = Modifier.size(34.dp),
                             colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
                         ) {
-                            Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen", tint = TextPrimary)
+                            Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen", tint = TextPrimary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }

@@ -96,7 +96,7 @@ class SignalingClient(
     private var reconnectJob: Job? = null
     private var reconnectAttempt = 0
 
-    private val ctrlOutChannel = Channel<ByteArray>(capacity = 64, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+    private val ctrlOutChannel = Channel<ByteArray>(capacity = 256, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val inputWake = Channel<Unit>(Channel.CONFLATED)
     private val pendingMoveDx = AtomicInteger(0)
     private val pendingMoveDy = AtomicInteger(0)
@@ -136,6 +136,12 @@ class SignalingClient(
     val answers = _answers.asSharedFlow()
 
     val textFocusEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    private val _terminalOutput = MutableSharedFlow<ByteArray>(
+        extraBufferCapacity = 256,
+        onBufferOverflow = BufferOverflow.DROP_OLDEST
+    )
+    val terminalOutput = _terminalOutput.asSharedFlow()
 
     private val _candidates = MutableSharedFlow<CandidatePayload>()
     val candidates = _candidates.asSharedFlow()
@@ -355,6 +361,19 @@ class SignalingClient(
             raw[3] == 'U'.code.toByte()
         ) {
             audioPlayer.playPcmChunk(raw)
+            return
+        }
+
+        // SWTR Terminal Packet: stream ConPTY stdout bytes directly to terminal emulator
+        if (raw.size >= 4 &&
+            raw[0] == 'S'.code.toByte() &&
+            raw[1] == 'W'.code.toByte() &&
+            raw[2] == 'T'.code.toByte() &&
+            raw[3] == 'R'.code.toByte()
+        ) {
+            if (raw.size > 4) {
+                _terminalOutput.tryEmit(raw.copyOfRange(4, raw.size))
+            }
             return
         }
 

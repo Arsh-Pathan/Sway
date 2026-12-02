@@ -259,8 +259,74 @@ sealed class InputEvent {
         }
     }
 
+    data class TerminalStart(
+        val shell: Byte = SHELL_WSL,
+        val cols: Int = 80,
+        val rows: Int = 24
+    ) : InputEvent() {
+        override val opCode: Byte = 0x13
+        override fun toByteArray(): ByteArray {
+            val c = cols.coerceIn(20, 300)
+            val r = rows.coerceIn(5, 120)
+            return byteArrayOf(
+                opCode,
+                shell,
+                (c and 0xFF).toByte(),
+                ((c ushr 8) and 0xFF).toByte(),
+                (r and 0xFF).toByte(),
+                ((r ushr 8) and 0xFF).toByte()
+            )
+        }
+        companion object {
+            const val SHELL_WSL: Byte = 0
+            const val SHELL_POWERSHELL: Byte = 1
+            const val SHELL_CMD: Byte = 2
+        }
+    }
+
+    class TerminalInput(rawBytes: ByteArray) : InputEvent() {
+        val bytes: ByteArray = if (rawBytes.size <= MAX_TERMINAL_INPUT_LEN) {
+            rawBytes
+        } else {
+            rawBytes.copyOf(MAX_TERMINAL_INPUT_LEN)
+        }
+
+        constructor(text: String) : this(encodeUtf8Bounded(text, MAX_TERMINAL_INPUT_LEN))
+
+        override val opCode: Byte = 0x14
+        override fun toByteArray(): ByteArray {
+            return ByteBuffer.allocate(3 + bytes.size)
+                .order(ByteOrder.LITTLE_ENDIAN)
+                .put(opCode)
+                .putShort(bytes.size.toShort())
+                .put(bytes)
+                .array()
+        }
+    }
+
+    data class TerminalResize(val cols: Int, val rows: Int) : InputEvent() {
+        override val opCode: Byte = 0x15
+        override fun toByteArray(): ByteArray {
+            val c = cols.coerceIn(20, 300)
+            val r = rows.coerceIn(5, 120)
+            return byteArrayOf(
+                opCode,
+                (c and 0xFF).toByte(),
+                ((c ushr 8) and 0xFF).toByte(),
+                (r and 0xFF).toByte(),
+                ((r ushr 8) and 0xFF).toByte()
+            )
+        }
+    }
+
+    object TerminalStop : InputEvent() {
+        override val opCode: Byte = 0x16
+        override fun toByteArray(): ByteArray = byteArrayOf(opCode)
+    }
+
     companion object {
         const val MAX_TEXT_PAYLOAD_LEN = 32 * 1024
+        const val MAX_TERMINAL_INPUT_LEN = 16 * 1024
 
         fun encodeUtf8Bounded(text: String, maxBytes: Int): ByteArray {
             val bytes = text.toByteArray(Charsets.UTF_8)

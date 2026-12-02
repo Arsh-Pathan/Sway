@@ -181,7 +181,7 @@ impl HostSignaling {
         info!("Connected to signaling WebSocket!");
 
         let (write, mut read) = ws_stream.split();
-        let (ctrl_tx, ctrl_rx) = mpsc::channel::<Message>(64);
+        let (ctrl_tx, ctrl_rx) = mpsc::channel::<Message>(256);
         let (audio_tx, audio_rx) = mpsc::channel::<Vec<u8>>(16);
         let (frame_tx, frame_rx) = tokio::sync::watch::channel::<Option<Vec<u8>>>(None);
         let writer = spawn_writer(write, ctrl_rx, audio_rx, frame_rx);
@@ -253,6 +253,7 @@ impl HostSignaling {
                                 "client_left" => {
                                     info!("Last mobile client disconnected. Restoring host screen state...");
                                     state.stream_enabled.store(false, Ordering::SeqCst);
+                                    ctx.stop_terminal();
                                     session.guard = None; // cleanup runs if no other session is active
                                 }
                                 _ => {}

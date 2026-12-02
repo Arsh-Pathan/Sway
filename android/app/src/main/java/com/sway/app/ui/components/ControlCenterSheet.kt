@@ -36,7 +36,8 @@ enum class QuickPreset {
     PURE_DECK,
     CODE_REVIEW,
     POWER_SAVER,
-    STEALTH_MEETING
+    STEALTH_MEETING,
+    STEALTH_TERMINAL
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -127,24 +128,31 @@ fun ControlCenterSheet(
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 PresetCard(
+                    title = "Stealth WSL",
+                    subtitle = "CLI · Screen Hidden",
+                    icon = Icons.Default.Terminal,
+                    isSelected = controlMode == ControlMode.TERMINAL,
+                    onClick = { onApplyPreset(QuickPreset.STEALTH_TERMINAL) }
+                )
+                PresetCard(
                     title = "Productivity",
                     subtitle = "Balanced · Trackpad",
                     icon = Icons.Default.Work,
-                    isSelected = currentQuality == InputEvent.SetQuality.BALANCED.toInt() && controlMode != ControlMode.DECK && !isSpeakerAudioEnabled,
+                    isSelected = currentQuality == InputEvent.SetQuality.BALANCED.toInt() && controlMode == ControlMode.TRACKPAD && !isSpeakerAudioEnabled,
                     onClick = { onApplyPreset(QuickPreset.PRODUCTIVITY) }
                 )
                 PresetCard(
                     title = "Media Cinema",
                     subtitle = "Audio ON · Native",
                     icon = Icons.Default.Movie,
-                    isSelected = isSpeakerAudioEnabled && controlMode != ControlMode.DECK,
+                    isSelected = isSpeakerAudioEnabled && controlMode == ControlMode.TRACKPAD,
                     onClick = { onApplyPreset(QuickPreset.CINEMA_MEDIA) }
                 )
                 PresetCard(
                     title = "Turbo Gaming",
                     subtitle = "60 FPS · Fast Sens",
                     icon = Icons.Default.Gamepad,
-                    isSelected = currentQuality == InputEvent.SetQuality.TURBO.toInt() && controlMode != ControlMode.DECK,
+                    isSelected = currentQuality == InputEvent.SetQuality.TURBO.toInt() && controlMode == ControlMode.TRACKPAD,
                     onClick = { onApplyPreset(QuickPreset.TURBO_GAMING) }
                 )
                 PresetCard(
@@ -158,21 +166,21 @@ fun ControlCenterSheet(
                     title = "Code & Reading",
                     subtitle = "Crisp Text · Native HD",
                     icon = Icons.Default.MenuBook,
-                    isSelected = currentQuality == InputEvent.SetQuality.NATIVE.toInt() && controlMode != ControlMode.DECK,
+                    isSelected = currentQuality == InputEvent.SetQuality.NATIVE.toInt() && controlMode == ControlMode.TRACKPAD,
                     onClick = { onApplyPreset(QuickPreset.CODE_REVIEW) }
                 )
                 PresetCard(
                     title = "Battery Saver",
                     subtitle = "480p · Data Saver",
                     icon = Icons.Default.BatteryChargingFull,
-                    isSelected = currentQuality == InputEvent.SetQuality.DATA_SAVER.toInt() && !isSpeakerAudioEnabled && controlMode != ControlMode.DECK,
+                    isSelected = currentQuality == InputEvent.SetQuality.DATA_SAVER.toInt() && !isSpeakerAudioEnabled && controlMode == ControlMode.TRACKPAD,
                     onClick = { onApplyPreset(QuickPreset.POWER_SAVER) }
                 )
                 PresetCard(
                     title = "Stealth Meeting",
                     subtitle = "Curtain ON · Black Screen",
                     icon = Icons.Default.VisibilityOff,
-                    isSelected = isPrivacyEnabled,
+                    isSelected = isPrivacyEnabled && controlMode != ControlMode.TERMINAL,
                     onClick = { onApplyPreset(QuickPreset.STEALTH_MEETING) }
                 )
             }
