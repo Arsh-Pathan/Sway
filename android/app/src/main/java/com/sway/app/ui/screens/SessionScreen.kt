@@ -54,13 +54,10 @@ import androidx.compose.ui.viewinterop.AndroidView
 import com.sway.app.model.InputEvent
 import com.sway.app.network.StreamFrame
 import com.sway.app.ui.components.ControlCenterSheet
-import com.sway.app.ui.components.QuickPreset
 import com.sway.app.ui.components.DeckSurface
+import com.sway.app.ui.components.ModeSwitcherPill
 import com.sway.app.ui.components.MouseButton
 import com.sway.app.ui.components.ModifierDock
-import com.sway.app.ui.components.QuickActionsSheet
-import com.sway.app.ui.components.ResolutionSheet
-import com.sway.app.ui.components.SettingsSheet
 import com.sway.app.ui.components.TerminalSurface
 import com.sway.app.ui.components.TrackpadSurface
 import com.sway.app.ui.theme.*
@@ -545,10 +542,6 @@ fun SessionScreen(
     var currentQuality by remember { mutableStateOf<Byte>(InputEvent.SetQuality.TURBO) }
     var showControlCenter by remember { mutableStateOf(false) }
     var isSpeakerAudioEnabled by remember { mutableStateOf(false) }
-    var isMicAudioEnabled by remember { mutableStateOf(false) }
-    var showSettings by remember { mutableStateOf(false) }
-    var showQuickActions by remember { mutableStateOf(false) }
-    var showResolutionSheet by remember { mutableStateOf(false) }
     var viewFitMode by remember { mutableStateOf(ViewFitMode.FIT) }
     var currentResMode by remember { mutableStateOf(InputEvent.ChangeResolution.DEFAULT) }
     var isTrackpadDragLocked by remember { mutableStateOf(false) }
@@ -727,81 +720,6 @@ fun SessionScreen(
         }
     }
 
-    fun applyPreset(preset: QuickPreset) {
-        when (preset) {
-            QuickPreset.PRODUCTIVITY -> {
-                controlMode = ControlMode.TRACKPAD
-                currentQuality = InputEvent.SetQuality.BALANCED
-                webRtcManager.sendInput(InputEvent.SetQuality(currentQuality))
-                sensitivity = 1.0f
-                scrollSpeed = 1.0f
-                isSpeakerAudioEnabled = false
-                isMicAudioEnabled = false
-                webRtcManager.signalingClient.audioPlayer.stop()
-                webRtcManager.sendInput(InputEvent.SetAudioConfig(false, false))
-                viewFitMode = ViewFitMode.FIT
-                Toast.makeText(context, "Preset: Productivity Active", Toast.LENGTH_SHORT).show()
-            }
-            QuickPreset.CINEMA_MEDIA -> {
-                controlMode = ControlMode.TRACKPAD
-                currentQuality = InputEvent.SetQuality.NATIVE
-                webRtcManager.sendInput(InputEvent.SetQuality(currentQuality))
-                viewFitMode = ViewFitMode.FILL
-                isSpeakerAudioEnabled = true
-                webRtcManager.sendInput(InputEvent.SetAudioConfig(true, isMicAudioEnabled))
-                Toast.makeText(context, "Preset: Media Cinema Active (Audio ON)", Toast.LENGTH_SHORT).show()
-            }
-            QuickPreset.TURBO_GAMING -> {
-                controlMode = ControlMode.TRACKPAD
-                currentQuality = InputEvent.SetQuality.TURBO
-                webRtcManager.sendInput(InputEvent.SetQuality(currentQuality))
-                sensitivity = 1.6f
-                scrollSpeed = 1.4f
-                Toast.makeText(context, "Preset: Turbo Gaming Active (60 FPS)", Toast.LENGTH_SHORT).show()
-            }
-            QuickPreset.PURE_DECK -> {
-                controlMode = ControlMode.DECK
-                Toast.makeText(context, "Preset: Pure Control Deck (1ms Latency)", Toast.LENGTH_SHORT).show()
-            }
-            QuickPreset.CODE_REVIEW -> {
-                controlMode = ControlMode.TRACKPAD
-                currentQuality = InputEvent.SetQuality.NATIVE
-                webRtcManager.sendInput(InputEvent.SetQuality(currentQuality))
-                viewFitMode = ViewFitMode.FIT
-                Toast.makeText(context, "Preset: Code & Reading (True Color HD)", Toast.LENGTH_SHORT).show()
-            }
-            QuickPreset.POWER_SAVER -> {
-                controlMode = ControlMode.TRACKPAD
-                currentQuality = InputEvent.SetQuality.DATA_SAVER
-                webRtcManager.sendInput(InputEvent.SetQuality(currentQuality))
-                isSpeakerAudioEnabled = false
-                isMicAudioEnabled = false
-                webRtcManager.signalingClient.audioPlayer.stop()
-                webRtcManager.sendInput(InputEvent.SetAudioConfig(false, false))
-                Toast.makeText(context, "Preset: Battery Saver (Low Bandwidth)", Toast.LENGTH_SHORT).show()
-            }
-            QuickPreset.STEALTH_MEETING -> {
-                controlMode = ControlMode.TRACKPAD
-                privacyCurtainActive = true
-                webRtcManager.sendInput(InputEvent.SetPrivacyCurtain(true))
-                isSpeakerAudioEnabled = false
-                isMicAudioEnabled = false
-                webRtcManager.signalingClient.audioPlayer.stop()
-                webRtcManager.sendInput(InputEvent.SetAudioConfig(false, false))
-                Toast.makeText(context, "Preset: Stealth Meeting (PC Screen Black)", Toast.LENGTH_SHORT).show()
-            }
-            QuickPreset.STEALTH_TERMINAL -> {
-                controlMode = ControlMode.TERMINAL
-                isSpeakerAudioEnabled = false
-                isMicAudioEnabled = false
-                webRtcManager.signalingClient.audioPlayer.stop()
-                webRtcManager.sendInput(InputEvent.SetAudioConfig(false, false))
-                Toast.makeText(context, "Stealth WSL Mode: Screen Hidden", Toast.LENGTH_SHORT).show()
-            }
-        }
-        showControlCenter = false
-    }
-
     fun cleanupAndRestore() {
         if (!cleanedUp.compareAndSet(false, true)) return
         if (isTrackpadDragLocked) {
@@ -842,9 +760,10 @@ fun SessionScreen(
                 webRtcManager = webRtcManager,
                 rtcState = rtcState,
                 hapticsEnabled = hapticsEnabled,
-                onSwitchToStream = {
+                onSwitchToScreen = {
                     controlMode = ControlMode.TRACKPAD
                 },
+                onOpenTools = { showControlCenter = true },
                 onDisconnect = { handleDisconnect() }
             )
         } else if (controlMode == ControlMode.DECK) {
@@ -853,15 +772,12 @@ fun SessionScreen(
                 scrollSpeed = scrollSpeed,
                 hapticsEnabled = hapticsEnabled,
                 onInputEvent = { webRtcManager.sendInput(it) },
+                onSelectMode = { controlMode = it },
                 onOpenKeyboard = {
                     focusRequester.requestFocus()
                     keyboardController?.show()
                 },
-                onSwitchToStream = {
-                    controlMode = ControlMode.TRACKPAD
-                },
-                onOpenActions = { showQuickActions = true },
-                onDisconnect = { handleDisconnect() }
+                onOpenTools = { showControlCenter = true }
             )
         } else if (isLandscape) {
             // ==================== LANDSCAPE MODE: IMMERSIVE HORIZONTAL ====================
@@ -1020,34 +936,34 @@ fun SessionScreen(
                                     Text("Keyboard", color = Color.White, fontSize = 13.sp)
                                 }
 
-                                // Quick Tools
+                                // Tools & Settings
                                 Row(
                                     modifier = Modifier
                                         .clickable {
-                                            showQuickActions = true
+                                            showControlCenter = true
                                             showLandscapeMenu = false
                                         }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Default.Bolt, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Text("Shortcuts & Tools", color = Color.White, fontSize = 13.sp)
+                                    Icon(Icons.Default.Tune, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
+                                    Text("Tools & Settings", color = Color.White, fontSize = 13.sp)
                                 }
 
-                                // Stealth WSL / CLI Mode
+                                // Termux CLI Mode
                                 Row(
                                     modifier = Modifier
                                         .clickable {
                                             showLandscapeMenu = false
-                                            applyPreset(QuickPreset.STEALTH_TERMINAL)
+                                            controlMode = ControlMode.TERMINAL
                                         }
                                         .padding(horizontal = 12.dp, vertical = 8.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     Icon(Icons.Default.Terminal, contentDescription = null, tint = Color.White, modifier = Modifier.size(18.dp))
-                                    Text("Stealth WSL / CLI", color = Color.White, fontSize = 13.sp)
+                                    Text("Termux CLI (Hidden)", color = Color.White, fontSize = 13.sp)
                                 }
 
                                 // Disconnect
@@ -1174,7 +1090,7 @@ fun SessionScreen(
                         .padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                // Minimalist Clean Top Header (Zero Clutter)
+                // Clean Unified Top Header (`FPS · ms` + `Screen | Pad | CLI` + `KB` + `Tools`)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1183,59 +1099,15 @@ fun SessionScreen(
                     PerformanceHud(
                         fpsFlow = webRtcManager.fps,
                         rttFlow = webRtcManager.rttMs,
-                        isDeckMode = controlMode == ControlMode.DECK
+                        isDeckMode = false
                     )
 
-                    // Mode Toggle Pill (Stream vs Deck)
-                    Surface(
-                        onClick = {
-                            controlMode = if (controlMode == ControlMode.DECK) ControlMode.TRACKPAD else ControlMode.DECK
-                        },
-                        color = SurfaceDark,
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder)
-                    ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                if (controlMode == ControlMode.DECK) Icons.Default.Tv else Icons.Default.Gamepad,
-                                contentDescription = null,
-                                tint = Color.White,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                if (controlMode == ControlMode.DECK) "Stream" else "Deck",
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
-                    }
+                    ModeSwitcherPill(
+                        currentMode = controlMode,
+                        onSelectMode = { controlMode = it }
+                    )
 
-                    // Quick Action Buttons
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        // Stealth WSL / CLI Mode (1-tap launch, hides laptop screen)
-                        IconButton(
-                            onClick = { applyPreset(QuickPreset.STEALTH_TERMINAL) },
-                            modifier = Modifier.size(34.dp),
-                            colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
-                        ) {
-                            Icon(Icons.Default.Terminal, contentDescription = "Stealth WSL / CLI", tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-
-                        // Rotate to Landscape Game Controller Mode
-                        IconButton(
-                            onClick = { toggleOrientation() },
-                            modifier = Modifier.size(34.dp),
-                            colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
-                        ) {
-                            Icon(Icons.Default.ScreenRotation, contentDescription = "Horizontal Mode", tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-
-                        // Native Keyboard
                         IconButton(
                             onClick = {
                                 focusRequester.requestFocus()
@@ -1246,42 +1118,14 @@ fun SessionScreen(
                         ) {
                             Icon(Icons.Default.Keyboard, contentDescription = "Keyboard", tint = TextPrimary, modifier = Modifier.size(18.dp))
                         }
-
-                        // Bottom Slider Trigger: Control Center
                         IconButton(
                             onClick = { showControlCenter = true },
                             modifier = Modifier.size(34.dp),
                             colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
                         ) {
-                            Icon(Icons.Default.Tune, contentDescription = "Control Center", tint = Color.White, modifier = Modifier.size(18.dp))
-                        }
-
-                        // Fullscreen toggle
-                        IconButton(
-                            onClick = { isPanelHidden = true },
-                            modifier = Modifier.size(34.dp),
-                            colors = IconButtonDefaults.iconButtonColors(containerColor = SurfaceDark)
-                        ) {
-                            Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen", tint = TextPrimary, modifier = Modifier.size(18.dp))
+                            Icon(Icons.Default.Tune, contentDescription = "Tools", tint = Color.White, modifier = Modifier.size(18.dp))
                         }
                     }
-                }
-
-                // Sleek Minimal Slider Pull Handle to Open Control Center & Presets from Bottom
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = 2.dp)
-                        .clickable { showControlCenter = true },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(54.dp)
-                            .height(4.dp)
-                            .clip(RoundedCornerShape(2.dp))
-                            .background(Color.White.copy(alpha = 0.45f))
-                    )
                 }
 
                 // Privacy Status Indicator if active (Zero Card Background)
@@ -1352,6 +1196,21 @@ fun SessionScreen(
                             onReconnect = { webRtcManager.reconnect() },
                             onDisconnect = { handleDisconnect() }
                         )
+                    }
+
+                    // Subtle top-right Fullscreen toggle tucked inside stream viewport
+                    Surface(
+                        onClick = { isPanelHidden = true },
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(8.dp),
+                        color = Color.Black.copy(alpha = 0.45f),
+                        shape = CircleShape,
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color.White.copy(alpha = 0.2f))
+                    ) {
+                        Box(modifier = Modifier.padding(6.dp)) {
+                            Icon(Icons.Default.Fullscreen, contentDescription = "Fullscreen", tint = Color.White, modifier = Modifier.size(16.dp))
+                        }
                     }
 
                     // Zoom reset pill if zoomed in
@@ -1490,18 +1349,7 @@ fun SessionScreen(
                         webRtcManager.sendInput(if (winActive) InputEvent.KeyDown(0x5B, 0) else InputEvent.KeyUp(0x5B))
                     },
                     onClearModifiers = { clearModifiers() },
-                    onInputEvent = { webRtcManager.sendInput(it) },
-                    onToggleKeyboard = {
-                        if (imeVisible) {
-                            keyboardController?.hide()
-                        } else {
-                            focusRequester.requestFocus()
-                            keyboardController?.show()
-                        }
-                    },
-                    onOpenSettings = { showSettings = true },
-                    onSwitchMonitor = { switchMonitor() },
-                    onOpenQuickActions = { showQuickActions = true }
+                    onInputEvent = { webRtcManager.sendInput(it) }
                 )
             }
         }
@@ -1559,99 +1407,59 @@ fun SessionScreen(
                 .focusRequester(focusRequester)
         )
 
-        // Bottom Slider: Control Center & Presets Sheet
+        // Unified Tools & Controls Sheet (Quick · Display · Settings)
         if (showControlCenter) {
             ControlCenterSheet(
                 controlMode = controlMode,
                 isVerticalPc = isVerticalPcMode,
                 isPrivacyEnabled = privacyCurtainActive,
                 viewFitMode = viewFitMode,
+                currentResMode = currentResMode,
                 currentQuality = currentQuality.toInt(),
                 sensitivity = sensitivity,
                 scrollSpeed = scrollSpeed,
+                hapticsEnabled = hapticsEnabled,
                 isSpeakerAudioEnabled = isSpeakerAudioEnabled,
-                isMicAudioEnabled = isMicAudioEnabled,
-                onApplyPreset = { applyPreset(it) },
-                onToggleControlMode = { controlMode = it },
+                monitorCount = monitorCount,
+                onSelectMode = { mode ->
+                    if (mode == ControlMode.TERMINAL) {
+                        isSpeakerAudioEnabled = false
+                        webRtcManager.signalingClient.audioPlayer.stop()
+                        webRtcManager.sendInput(InputEvent.SetAudioConfig(false, false))
+                    }
+                    controlMode = mode
+                },
                 onToggleVerticalPc = { toggleVerticalPcMode() },
                 onTogglePrivacyCurtain = { enabled ->
                     privacyCurtainActive = enabled
+                    if (!enabled) terminalEnabledPrivacy = false
                     webRtcManager.sendInput(InputEvent.SetPrivacyCurtain(enabled))
                 },
                 onChangeFitMode = { viewFitMode = it },
+                onChangeResMode = { mode ->
+                    currentResMode = mode
+                    isVerticalPcMode = false
+                    webRtcManager.sendInput(InputEvent.ChangeOrientation(false))
+                    webRtcManager.sendInput(InputEvent.ChangeResolution(mode))
+                },
                 onChangeQuality = { q ->
                     currentQuality = q.toByte()
                     webRtcManager.sendInput(InputEvent.SetQuality(currentQuality))
                 },
                 onChangeSensitivity = { sensitivity = it },
                 onChangeScrollSpeed = { scrollSpeed = it },
+                onHapticsToggle = { hapticsEnabled = it },
                 onToggleSpeakerAudio = { enabled ->
                     isSpeakerAudioEnabled = enabled
                     if (!enabled) webRtcManager.signalingClient.audioPlayer.stop()
-                    webRtcManager.sendInput(InputEvent.SetAudioConfig(enabled, isMicAudioEnabled))
-                    Toast.makeText(context, if (enabled) "PC Audio Streaming ON" else "PC Audio Muted", Toast.LENGTH_SHORT).show()
+                    webRtcManager.sendInput(InputEvent.SetAudioConfig(enabled, false))
+                    Toast.makeText(context, if (enabled) "PC Audio ON" else "PC Audio Muted", Toast.LENGTH_SHORT).show()
                 },
-                onToggleMicAudio = { enabled ->
-                    isMicAudioEnabled = enabled
-                    webRtcManager.sendInput(InputEvent.SetAudioConfig(isSpeakerAudioEnabled, enabled))
-                    Toast.makeText(context, if (enabled) "Phone Mic to PC ON (Aux Driver Req)" else "Mic Muted", Toast.LENGTH_SHORT).show()
-                },
+                onToggleOrientation = { toggleOrientation() },
+                onSwitchMonitor = { switchMonitor() },
                 onSendInput = { webRtcManager.sendInput(it) },
-                onOpenResolution = {
-                    showControlCenter = false
-                    showResolutionSheet = true
-                },
                 onDismiss = { showControlCenter = false },
                 onDisconnect = { handleDisconnect() }
-            )
-        }
-        if (showSettings) {
-            SettingsSheet(
-                sensitivity = sensitivity,
-                onSensitivityChange = { sensitivity = it },
-                scrollSpeed = scrollSpeed,
-                onScrollSpeedChange = { scrollSpeed = it },
-                hapticsEnabled = hapticsEnabled,
-                onHapticsToggle = { hapticsEnabled = it },
-                currentQuality = currentQuality,
-                onQualityChange = { quality ->
-                    currentQuality = quality
-                    webRtcManager.sendInput(InputEvent.SetQuality(quality))
-                },
-                onDismiss = { showSettings = false },
-                onDisconnect = { handleDisconnect() }
-            )
-        }
-
-        // Quick Actions & Power Sheet
-        if (showQuickActions) {
-            QuickActionsSheet(
-                onSendInput = { webRtcManager.sendInput(it) },
-                onDismiss = { showQuickActions = false }
-            )
-        }
-
-        // Display Resolution & Scaling Sheet
-        if (showResolutionSheet) {
-            ResolutionSheet(
-                currentResMode = currentResMode,
-                currentFitMode = viewFitMode,
-                isVerticalPc = isVerticalPcMode,
-                onSelectRes = { mode ->
-                    currentResMode = mode
-                    webRtcManager.sendInput(InputEvent.ChangeResolution(mode))
-                    showResolutionSheet = false
-                },
-                onSelectFit = { fit ->
-                    viewFitMode = fit
-                    showResolutionSheet = false
-                },
-                onSetVerticalPc = { vertical ->
-                    if (vertical != isVerticalPcMode) {
-                        toggleVerticalPcMode()
-                    }
-                },
-                onDismiss = { showResolutionSheet = false }
             )
         }
     }

@@ -205,6 +205,15 @@ class TerminalEmulator(
         )
     }
 
+    @Synchronized
+    fun getRecentPlainText(maxLines: Int = 100): String {
+        val snap = snapshot()
+        val start = (snap.lines.size - maxLines).coerceAtLeast(0)
+        return snap.lines.subList(start, snap.lines.size)
+            .joinToString("\n") { line -> line.spans.joinToString("") { it.text }.trimEnd() }
+            .trimEnd()
+    }
+
     private fun handleAsciiByte(b: Int) {
         val ch = b.toChar()
         when (state) {
@@ -673,7 +682,7 @@ class TerminalEmulator(
     }
 
     companion object {
-        const val DEFAULT_FG: Int = 0xE6EDF3
+        const val DEFAULT_FG: Int = 0xFFFFFF
 
         private val ANSI_16 = intArrayOf(
             0x484F58, // 0 black (readable dark slate)

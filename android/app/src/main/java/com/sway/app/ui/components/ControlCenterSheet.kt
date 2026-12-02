@@ -3,18 +3,60 @@ package com.sway.app.ui.components
 import android.content.ClipboardManager
 import android.content.Context
 import android.widget.Toast
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.*
-import androidx.compose.material3.*
-import androidx.compose.runtime.*
+import androidx.compose.material.icons.automirrored.filled.VolumeDown
+import androidx.compose.material.icons.automirrored.filled.VolumeMute
+import androidx.compose.material.icons.automirrored.filled.VolumeOff
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.ContentPaste
+import androidx.compose.material.icons.filled.DesktopWindows
+import androidx.compose.material.icons.filled.Fullscreen
+import androidx.compose.material.icons.filled.Gamepad
+import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.PowerSettingsNew
+import androidx.compose.material.icons.filled.Rotate90DegreesCw
+import androidx.compose.material.icons.filled.ScreenRotation
+import androidx.compose.material.icons.filled.SwitchRight
+import androidx.compose.material.icons.filled.Terminal
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -27,19 +69,81 @@ import androidx.compose.ui.unit.sp
 import com.sway.app.model.InputEvent
 import com.sway.app.ui.screens.ControlMode
 import com.sway.app.ui.screens.ViewFitMode
-import com.sway.app.ui.theme.*
+import com.sway.app.ui.theme.SurfaceCard
+import com.sway.app.ui.theme.SurfaceCardBorder
+import com.sway.app.ui.theme.SurfaceDark
+import com.sway.app.ui.theme.TextMuted
+import com.sway.app.ui.theme.TextPrimary
+import com.sway.app.ui.theme.TextSecondary
 
-enum class QuickPreset {
-    PRODUCTIVITY,
-    CINEMA_MEDIA,
-    TURBO_GAMING,
-    PURE_DECK,
-    CODE_REVIEW,
-    POWER_SAVER,
-    STEALTH_MEETING,
-    STEALTH_TERMINAL
+/**
+ * Shared 3-mode switcher (`Screen` · `Pad` · `CLI`) used across headers so switching modes feels
+ * instant and consistent anywhere in the session.
+ */
+@Composable
+fun ModeSwitcherPill(
+    currentMode: ControlMode,
+    onSelectMode: (ControlMode) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Row(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(SurfaceDark)
+            .border(1.dp, SurfaceCardBorder, RoundedCornerShape(10.dp))
+            .padding(2.dp),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        ModeSegment("Screen", Icons.Default.Tv, currentMode == ControlMode.TRACKPAD) {
+            onSelectMode(ControlMode.TRACKPAD)
+        }
+        ModeSegment("Pad", Icons.Default.Gamepad, currentMode == ControlMode.DECK) {
+            onSelectMode(ControlMode.DECK)
+        }
+        ModeSegment("CLI", Icons.Default.Terminal, currentMode == ControlMode.TERMINAL) {
+            onSelectMode(ControlMode.TERMINAL)
+        }
+    }
 }
 
+@Composable
+private fun ModeSegment(
+    label: String,
+    icon: ImageVector,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        color = if (selected) Color.White else Color.Transparent,
+        shape = RoundedCornerShape(8.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = label,
+                tint = if (selected) Color.Black else TextSecondary,
+                modifier = Modifier.size(13.dp)
+            )
+            Text(
+                text = label,
+                fontSize = 11.sp,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) Color.Black else TextSecondary
+            )
+        }
+    }
+}
+
+/**
+ * Single organized 3-tab bottom sheet (`Quick` · `Display` · `Settings`) consolidating all host
+ * toggles, shortcuts, display sizing, tuning sliders, and disconnect actions.
+ */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ControlCenterSheet(
@@ -47,355 +151,384 @@ fun ControlCenterSheet(
     isVerticalPc: Boolean,
     isPrivacyEnabled: Boolean,
     viewFitMode: ViewFitMode,
+    currentResMode: Byte,
     currentQuality: Int,
     sensitivity: Float,
     scrollSpeed: Float,
+    hapticsEnabled: Boolean,
     isSpeakerAudioEnabled: Boolean,
-    isMicAudioEnabled: Boolean,
-    onApplyPreset: (QuickPreset) -> Unit,
-    onToggleControlMode: (ControlMode) -> Unit,
+    monitorCount: Int,
+    onSelectMode: (ControlMode) -> Unit,
     onToggleVerticalPc: () -> Unit,
     onTogglePrivacyCurtain: (Boolean) -> Unit,
     onChangeFitMode: (ViewFitMode) -> Unit,
+    onChangeResMode: (Byte) -> Unit,
     onChangeQuality: (Int) -> Unit,
     onChangeSensitivity: (Float) -> Unit,
     onChangeScrollSpeed: (Float) -> Unit,
+    onHapticsToggle: (Boolean) -> Unit,
     onToggleSpeakerAudio: (Boolean) -> Unit,
-    onToggleMicAudio: (Boolean) -> Unit,
+    onToggleOrientation: () -> Unit,
+    onSwitchMonitor: () -> Unit,
     onSendInput: (InputEvent) -> Unit,
-    onOpenResolution: () -> Unit = {},
     onDismiss: () -> Unit,
     onDisconnect: () -> Unit
 ) {
     val context = LocalContext.current
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = false)
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    var selectedTab by remember { mutableIntStateOf(0) } // 0: Quick, 1: Display, 2: Settings
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
         containerColor = SurfaceDark,
-        tonalElevation = 12.dp,
+        tonalElevation = 10.dp,
         shape = RoundedCornerShape(topStart = 24.dp, topEnd = 24.dp)
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 20.dp, vertical = 8.dp)
+                .padding(horizontal = 20.dp, vertical = 6.dp)
                 .verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(16.dp)
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
-            // Slider Pull Handle Indicator
             Box(
                 modifier = Modifier
-                    .width(40.dp)
+                    .width(38.dp)
                     .height(4.dp)
                     .clip(RoundedCornerShape(2.dp))
                     .background(TextMuted.copy(alpha = 0.5f))
                     .align(Alignment.CenterHorizontally)
             )
 
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column {
-                    Text(
-                        text = "CONTROL CENTER",
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = Color.White,
-                        letterSpacing = 1.sp
-                    )
-                    Text(
-                        text = "Presets, audio streaming & desktop quick tools",
-                        fontSize = 12.sp,
-                        color = TextSecondary
-                    )
-                }
-                IconButton(onClick = onDismiss) {
+                Text(
+                    text = "Tools & Controls",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Color.White
+                )
+                IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
                     Icon(Icons.Default.Close, contentDescription = "Close", tint = TextMuted)
                 }
             }
 
-            // ==================== 1. PRESETS ====================
-            SectionLabel("QUICK PRESETS")
+            // 3-Tab Segmented Header (Quick · Display · Settings)
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                PresetCard(
-                    title = "Stealth WSL",
-                    subtitle = "CLI · Screen Hidden",
-                    icon = Icons.Default.Terminal,
-                    isSelected = controlMode == ControlMode.TERMINAL,
-                    onClick = { onApplyPreset(QuickPreset.STEALTH_TERMINAL) }
-                )
-                PresetCard(
-                    title = "Productivity",
-                    subtitle = "Balanced · Trackpad",
-                    icon = Icons.Default.Work,
-                    isSelected = currentQuality == InputEvent.SetQuality.BALANCED.toInt() && controlMode == ControlMode.TRACKPAD && !isSpeakerAudioEnabled,
-                    onClick = { onApplyPreset(QuickPreset.PRODUCTIVITY) }
-                )
-                PresetCard(
-                    title = "Media Cinema",
-                    subtitle = "Audio ON · Native",
-                    icon = Icons.Default.Movie,
-                    isSelected = isSpeakerAudioEnabled && controlMode == ControlMode.TRACKPAD,
-                    onClick = { onApplyPreset(QuickPreset.CINEMA_MEDIA) }
-                )
-                PresetCard(
-                    title = "Turbo Gaming",
-                    subtitle = "60 FPS · Fast Sens",
-                    icon = Icons.Default.Gamepad,
-                    isSelected = currentQuality == InputEvent.SetQuality.TURBO.toInt() && controlMode == ControlMode.TRACKPAD,
-                    onClick = { onApplyPreset(QuickPreset.TURBO_GAMING) }
-                )
-                PresetCard(
-                    title = "Pure Deck",
-                    subtitle = "0 Video · 1ms Latency",
-                    icon = Icons.Default.TouchApp,
-                    isSelected = controlMode == ControlMode.DECK,
-                    onClick = { onApplyPreset(QuickPreset.PURE_DECK) }
-                )
-                PresetCard(
-                    title = "Code & Reading",
-                    subtitle = "Crisp Text · Native HD",
-                    icon = Icons.Default.MenuBook,
-                    isSelected = currentQuality == InputEvent.SetQuality.NATIVE.toInt() && controlMode == ControlMode.TRACKPAD,
-                    onClick = { onApplyPreset(QuickPreset.CODE_REVIEW) }
-                )
-                PresetCard(
-                    title = "Battery Saver",
-                    subtitle = "480p · Data Saver",
-                    icon = Icons.Default.BatteryChargingFull,
-                    isSelected = currentQuality == InputEvent.SetQuality.DATA_SAVER.toInt() && !isSpeakerAudioEnabled && controlMode == ControlMode.TRACKPAD,
-                    onClick = { onApplyPreset(QuickPreset.POWER_SAVER) }
-                )
-                PresetCard(
-                    title = "Stealth Meeting",
-                    subtitle = "Curtain ON · Black Screen",
-                    icon = Icons.Default.VisibilityOff,
-                    isSelected = isPrivacyEnabled && controlMode != ControlMode.TERMINAL,
-                    onClick = { onApplyPreset(QuickPreset.STEALTH_MEETING) }
-                )
-            }
-
-            // ==================== 2. AUDIO & STREAMING ====================
-            SectionLabel("AUDIO & STREAMING (OPTIONAL)")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Speaker Audio (PC Sound to Phone)
-                ToggleTile(
-                    modifier = Modifier.weight(1f),
-                    title = "PC Sound to Phone",
-                    subtitle = if (isSpeakerAudioEnabled) "Streaming Active" else "Off",
-                    icon = if (isSpeakerAudioEnabled) Icons.Default.VolumeUp else Icons.Default.VolumeOff,
-                    isActive = isSpeakerAudioEnabled,
-                    onToggle = { onToggleSpeakerAudio(!isSpeakerAudioEnabled) }
-                )
-
-                // Microphone Audio (Phone Mic to PC)
-                ToggleTile(
-                    modifier = Modifier.weight(1f),
-                    title = "Phone Mic to PC",
-                    subtitle = if (isMicAudioEnabled) "Active (Cable Req)" else "Muted (Virtual Aux)",
-                    icon = if (isMicAudioEnabled) Icons.Default.Mic else Icons.Default.MicOff,
-                    isActive = isMicAudioEnabled,
-                    onToggle = { onToggleMicAudio(!isMicAudioEnabled) }
-                )
-            }
-
-            // ==================== 3. DISPLAY & PRIVACY ====================
-            SectionLabel("DISPLAY & PRIVACY")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                // Vertical PC Mode
-                ToggleTile(
-                    modifier = Modifier.weight(1f),
-                    title = "Vertical PC Mode",
-                    subtitle = if (isVerticalPc) "1080x1920 Active" else "Landscape",
-                    icon = Icons.Default.StayCurrentPortrait,
-                    isActive = isVerticalPc,
-                    onToggle = onToggleVerticalPc
-                )
-
-                // Privacy Curtain
-                ToggleTile(
-                    modifier = Modifier.weight(1f),
-                    title = "Privacy Curtain",
-                    subtitle = if (isPrivacyEnabled) "Host Screen Black" else "Visible",
-                    icon = Icons.Default.VisibilityOff,
-                    isActive = isPrivacyEnabled,
-                    onToggle = { onTogglePrivacyCurtain(!isPrivacyEnabled) }
-                )
-            }
-
-            // Fit Mode Selector
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                FitModeButton("Fit Aspect", Icons.Default.AspectRatio, viewFitMode == ViewFitMode.FIT, Modifier.weight(1f)) {
-                    onChangeFitMode(ViewFitMode.FIT)
-                }
-                FitModeButton("Fill Screen", Icons.Default.Fullscreen, viewFitMode == ViewFitMode.FILL, Modifier.weight(1f)) {
-                    onChangeFitMode(ViewFitMode.FILL)
-                }
-                FitModeButton("Rotate 90", Icons.Default.Rotate90DegreesCw, viewFitMode == ViewFitMode.ROTATE_90, Modifier.weight(1f)) {
-                    onChangeFitMode(ViewFitMode.ROTATE_90)
-                }
-            }
-
-            ToolChip("PC Resolution & Display Scaling", Icons.Default.DisplaySettings, Modifier.fillMaxWidth()) {
-                onOpenResolution()
-            }
-
-            // ==================== 4. QUALITY & SENSITIVITY SLIDERS ====================
-            SectionLabel("TUNING & SLIDERS")
-            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(12.dp))
                     .background(SurfaceCard)
                     .border(1.dp, SurfaceCardBorder, RoundedCornerShape(12.dp))
-                    .padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp)
+                    .padding(3.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                // Pointer Sensitivity
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
+                listOf("Quick", "Display", "Settings").forEachIndexed { idx, title ->
+                    val active = selectedTab == idx
+                    Surface(
+                        onClick = { selectedTab = idx },
+                        color = if (active) Color.White else Color.Transparent,
+                        shape = RoundedCornerShape(9.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        Text("Trackpad Pointer Sensitivity", fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(String.format(java.util.Locale.US, "%.1fx", sensitivity), fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                    Slider(
-                        value = sensitivity,
-                        onValueChange = onChangeSensitivity,
-                        valueRange = 0.5f..3.0f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = SurfaceDark
-                        )
-                    )
-                }
-
-                // Scroll Speed
-                Column {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween
-                    ) {
-                        Text("Two-Finger Scroll Speed", fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                        Text(String.format(java.util.Locale.US, "%.1fx", scrollSpeed), fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
-                    }
-                    Slider(
-                        value = scrollSpeed,
-                        onValueChange = onChangeScrollSpeed,
-                        valueRange = 0.5f..3.0f,
-                        colors = SliderDefaults.colors(
-                            thumbColor = Color.White,
-                            activeTrackColor = Color.White,
-                            inactiveTrackColor = SurfaceDark
-                        )
-                    )
-                }
-
-                // Stream Quality
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text("Stream Quality", fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
-                    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-                        QualityChip("Saver", currentQuality == InputEvent.SetQuality.DATA_SAVER.toInt()) { onChangeQuality(InputEvent.SetQuality.DATA_SAVER.toInt()) }
-                        QualityChip("Turbo", currentQuality == InputEvent.SetQuality.TURBO.toInt()) { onChangeQuality(InputEvent.SetQuality.TURBO.toInt()) }
-                        QualityChip("Bal", currentQuality == InputEvent.SetQuality.BALANCED.toInt()) { onChangeQuality(InputEvent.SetQuality.BALANCED.toInt()) }
-                        QualityChip("HD", currentQuality == InputEvent.SetQuality.NATIVE.toInt()) { onChangeQuality(InputEvent.SetQuality.NATIVE.toInt()) }
-                    }
-                }
-            }
-
-            // ==================== 5. QUICK SHORTCUTS & DESKTOP TOOLS ====================
-            SectionLabel("DESKTOP QUICK COMMANDS")
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ToolChip("Desktop", Icons.Default.DesktopWindows, Modifier.weight(1f)) {
-                    onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.SHOW_DESKTOP))
-                    Toast.makeText(context, "Show Desktop", Toast.LENGTH_SHORT).show()
-                }
-                ToolChip("Task View", Icons.Default.Layers, Modifier.weight(1f)) {
-                    onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.WIN_TAB))
-                }
-                ToolChip("Close App", Icons.Default.Close, Modifier.weight(1f)) {
-                    onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.CLOSE_WINDOW))
-                }
-                ToolChip("Snipping", Icons.Default.Crop, Modifier.weight(1f)) {
-                    onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.SNIPPING_TOOL))
-                }
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ToolChip("Paste Clip", Icons.Default.ContentPaste, Modifier.weight(1f)) {
-                    val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                    if (clipboard != null && clipboard.hasPrimaryClip()) {
-                        val clip = clipboard.primaryClip
-                        if (clip != null && clip.itemCount > 0) {
-                            val text = clip.getItemAt(0).coerceToText(context).toString()
-                            if (text.isNotEmpty()) {
-                                onSendInput(InputEvent.ClipboardSync(text))
-                                Toast.makeText(context, "Copied to PC!", Toast.LENGTH_SHORT).show()
-                            }
+                        Box(
+                            modifier = Modifier.padding(vertical = 8.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = title,
+                                fontSize = 12.sp,
+                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                color = if (active) Color.Black else TextSecondary
+                            )
                         }
                     }
                 }
-                ToolChip("Task Mgr", Icons.Default.Build, Modifier.weight(1f)) {
-                    onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.TASK_MANAGER))
+            }
+
+            when (selectedTab) {
+                0 -> { // ==================== QUICK TAB ====================
+                    SectionLabel("MODE")
+                    ModeSwitcherPill(
+                        currentMode = controlMode,
+                        onSelectMode = {
+                            onSelectMode(it)
+                            onDismiss()
+                        },
+                        modifier = Modifier.align(Alignment.Start)
+                    )
+
+                    SectionLabel("HOST CONTROLS")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ToggleTile(
+                            modifier = Modifier.weight(1f),
+                            title = "Hide Screen",
+                            subtitle = if (isPrivacyEnabled) "Black Curtain ON" else "Visible",
+                            icon = if (isPrivacyEnabled) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                            isActive = isPrivacyEnabled,
+                            onToggle = { onTogglePrivacyCurtain(!isPrivacyEnabled) }
+                        )
+                        ToggleTile(
+                            modifier = Modifier.weight(1f),
+                            title = "PC Audio",
+                            subtitle = if (isSpeakerAudioEnabled) "Streaming ON" else "Muted",
+                            icon = if (isSpeakerAudioEnabled) Icons.AutoMirrored.Filled.VolumeUp else Icons.AutoMirrored.Filled.VolumeOff,
+                            isActive = isSpeakerAudioEnabled,
+                            onToggle = { onToggleSpeakerAudio(!isSpeakerAudioEnabled) }
+                        )
+                    }
+
+                    // Paste Clipboard CTA
+                    Surface(
+                        onClick = {
+                            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                            val clip = clipboard?.primaryClip
+                            val text = if (clip != null && clip.itemCount > 0) {
+                                clip.getItemAt(0).coerceToText(context)?.toString().orEmpty()
+                            } else ""
+                            if (text.isNotEmpty()) {
+                                onSendInput(InputEvent.ClipboardSync(text))
+                                Toast.makeText(context, "Sent clipboard to PC", Toast.LENGTH_SHORT).show()
+                            } else {
+                                Toast.makeText(context, "Phone clipboard is empty", Toast.LENGTH_SHORT).show()
+                            }
+                            onDismiss()
+                        },
+                        color = SurfaceCard,
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, SurfaceCardBorder),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(Icons.Default.ContentPaste, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
+                            Spacer(modifier = Modifier.width(8.dp))
+                            Text("Paste Phone Clipboard to PC", fontSize = 12.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
+                        }
+                    }
+
+                    SectionLabel("SHORTCUTS")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ToolChip("Desktop", Icons.Default.DesktopWindows, Modifier.weight(1f)) {
+                            onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.SHOW_DESKTOP))
+                        }
+                        ToolChip("Alt+Tab", Icons.Default.SwitchRight, Modifier.weight(1f)) {
+                            onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.ALT_TAB))
+                        }
+                        ToolChip("Close App", Icons.Default.Close, Modifier.weight(1f)) {
+                            onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.CLOSE_WINDOW))
+                        }
+                        ToolChip("Task Mgr", Icons.Default.Build, Modifier.weight(1f)) {
+                            onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.TASK_MANAGER))
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        ToolChip("Vol -", Icons.AutoMirrored.Filled.VolumeDown, Modifier.weight(1f)) {
+                            onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.VOLUME_DOWN))
+                        }
+                        ToolChip("Mute", Icons.AutoMirrored.Filled.VolumeMute, Modifier.weight(1f)) {
+                            onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.VOLUME_MUTE))
+                        }
+                        ToolChip("Vol +", Icons.AutoMirrored.Filled.VolumeUp, Modifier.weight(1f)) {
+                            onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.VOLUME_UP))
+                        }
+                        ToolChip("Lock PC", Icons.Default.Lock, Modifier.weight(1f)) {
+                            onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.LOCK))
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        ActionRowChip("Rotate App", Icons.Default.ScreenRotation, Modifier.weight(1f)) {
+                            onToggleOrientation()
+                            onDismiss()
+                        }
+                        ActionRowChip("Display (${monitorCount}x)", Icons.Default.DesktopWindows, Modifier.weight(1f)) {
+                            onSwitchMonitor()
+                        }
+                    }
                 }
-                ToolChip("Lock PC", Icons.Default.Lock, Modifier.weight(1f)) {
-                    onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.LOCK))
+
+                1 -> { // ==================== DISPLAY TAB ====================
+                    SectionLabel("STREAM QUALITY")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OptionChip("Saver", currentQuality == InputEvent.SetQuality.DATA_SAVER.toInt(), Modifier.weight(1f)) {
+                            onChangeQuality(InputEvent.SetQuality.DATA_SAVER.toInt())
+                        }
+                        OptionChip("Turbo", currentQuality == InputEvent.SetQuality.TURBO.toInt(), Modifier.weight(1f)) {
+                            onChangeQuality(InputEvent.SetQuality.TURBO.toInt())
+                        }
+                        OptionChip("Balanced", currentQuality == InputEvent.SetQuality.BALANCED.toInt(), Modifier.weight(1f)) {
+                            onChangeQuality(InputEvent.SetQuality.BALANCED.toInt())
+                        }
+                        OptionChip("HD", currentQuality == InputEvent.SetQuality.NATIVE.toInt(), Modifier.weight(1f)) {
+                            onChangeQuality(InputEvent.SetQuality.NATIVE.toInt())
+                        }
+                    }
+
+                    SectionLabel("SCREEN FIT")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FitModeButton("Fit", Icons.Default.AspectRatio, viewFitMode == ViewFitMode.FIT, Modifier.weight(1f)) {
+                            onChangeFitMode(ViewFitMode.FIT)
+                        }
+                        FitModeButton("Fill", Icons.Default.Fullscreen, viewFitMode == ViewFitMode.FILL, Modifier.weight(1f)) {
+                            onChangeFitMode(ViewFitMode.FILL)
+                        }
+                        FitModeButton("Rotate 90°", Icons.Default.Rotate90DegreesCw, viewFitMode == ViewFitMode.ROTATE_90, Modifier.weight(1f)) {
+                            onChangeFitMode(ViewFitMode.ROTATE_90)
+                        }
+                    }
+
+                    SectionLabel("PC RESOLUTION & ORIENTATION")
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        OptionChip("Native", currentResMode == InputEvent.ChangeResolution.DEFAULT && !isVerticalPc, Modifier.weight(1f)) {
+                            onChangeResMode(InputEvent.ChangeResolution.DEFAULT)
+                        }
+                        OptionChip("720p", currentResMode == InputEvent.ChangeResolution.MOBILE_720P, Modifier.weight(1f)) {
+                            onChangeResMode(InputEvent.ChangeResolution.MOBILE_720P)
+                        }
+                        OptionChip("900p", currentResMode == InputEvent.ChangeResolution.BALANCED_900P, Modifier.weight(1f)) {
+                            onChangeResMode(InputEvent.ChangeResolution.BALANCED_900P)
+                        }
+                        OptionChip("1080p", currentResMode == InputEvent.ChangeResolution.DESKTOP_1080P, Modifier.weight(1f)) {
+                            onChangeResMode(InputEvent.ChangeResolution.DESKTOP_1080P)
+                        }
+                    }
+                    ToggleTile(
+                        modifier = Modifier.fillMaxWidth(),
+                        title = "Vertical PC Mode (1080×1920)",
+                        subtitle = if (isVerticalPc) "Portrait desktop active" else "Standard landscape desktop",
+                        icon = Icons.Default.ScreenRotation,
+                        isActive = isVerticalPc,
+                        onToggle = {
+                            onToggleVerticalPc()
+                            onDismiss()
+                        }
+                    )
                 }
-                ToolChip("Explorer", Icons.Default.Folder, Modifier.weight(1f)) {
-                    onSendInput(InputEvent.SystemCommand(InputEvent.SystemCommand.FILE_EXPLORER))
+
+                else -> { // ==================== SETTINGS TAB ====================
+                    SectionLabel("TRACKPAD & INPUT")
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(12.dp))
+                            .background(SurfaceCard)
+                            .border(1.dp, SurfaceCardBorder, RoundedCornerShape(12.dp))
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Pointer Sensitivity", fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                Text(String.format(java.util.Locale.US, "%.1fx", sensitivity), fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            Slider(
+                                value = sensitivity,
+                                onValueChange = onChangeSensitivity,
+                                valueRange = 0.5f..3.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = SurfaceDark
+                                )
+                            )
+                        }
+
+                        Column {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text("Scroll Speed", fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                Text(String.format(java.util.Locale.US, "%.1fx", scrollSpeed), fontSize = 12.sp, color = Color.White, fontWeight = FontWeight.Bold)
+                            }
+                            Slider(
+                                value = scrollSpeed,
+                                onValueChange = onChangeScrollSpeed,
+                                valueRange = 0.5f..3.0f,
+                                colors = SliderDefaults.colors(
+                                    thumbColor = Color.White,
+                                    activeTrackColor = Color.White,
+                                    inactiveTrackColor = SurfaceDark
+                                )
+                            )
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text("Haptic Feedback", fontSize = 12.sp, color = TextPrimary, fontWeight = FontWeight.SemiBold)
+                                Text("Tactile vibration on clicks & keys", fontSize = 11.sp, color = TextSecondary)
+                            }
+                            Switch(
+                                checked = hapticsEnabled,
+                                onCheckedChange = onHapticsToggle,
+                                colors = SwitchDefaults.colors(
+                                    checkedThumbColor = Color.Black,
+                                    checkedTrackColor = Color.White,
+                                    uncheckedThumbColor = TextMuted,
+                                    uncheckedTrackColor = SurfaceDark
+                                )
+                            )
+                        }
+                    }
                 }
             }
 
-            // Disconnect Button
+            // Consistent Disconnect Button
             Surface(
                 onClick = onDisconnect,
-                color = SurfaceDark,
+                color = Color(0xFF1A1111),
                 shape = RoundedCornerShape(12.dp),
-                border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder),
+                border = BorderStroke(1.dp, Color(0xFF4D2323)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier.padding(13.dp),
                     horizontalArrangement = Arrangement.Center,
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Icon(Icons.Default.PowerSettingsNew, contentDescription = null, tint = TextMuted, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.PowerSettingsNew, contentDescription = null, tint = Color(0xFFFF7B72), modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(8.dp))
-                    Text("End Sway Session", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = TextMuted)
+                    Text("End Sway Session", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF7B72))
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(20.dp))
         }
     }
 }
@@ -407,49 +540,8 @@ private fun SectionLabel(text: String) {
         fontSize = 11.sp,
         fontWeight = FontWeight.Bold,
         color = TextSecondary,
-        letterSpacing = 1.sp,
-        modifier = Modifier.padding(top = 4.dp, bottom = 2.dp)
+        letterSpacing = 0.8.sp
     )
-}
-
-@Composable
-private fun PresetCard(
-    title: String,
-    subtitle: String,
-    icon: ImageVector,
-    isSelected: Boolean,
-    onClick: () -> Unit
-) {
-    Surface(
-        onClick = onClick,
-        color = if (isSelected) Color.White else SurfaceCard,
-        shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) Color.White else SurfaceCardBorder),
-        modifier = Modifier.width(135.dp)
-    ) {
-        Column(
-            modifier = Modifier.padding(12.dp),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            Icon(
-                imageVector = icon,
-                contentDescription = null,
-                tint = if (isSelected) Color.Black else Color.White,
-                modifier = Modifier.size(20.dp)
-            )
-            Text(
-                text = title,
-                fontSize = 12.sp,
-                fontWeight = FontWeight.Bold,
-                color = if (isSelected) Color.Black else Color.White
-            )
-            Text(
-                text = subtitle,
-                fontSize = 10.sp,
-                color = if (isSelected) Color(0xFF333333) else TextSecondary
-            )
-        }
-    }
 }
 
 @Composable
@@ -465,7 +557,7 @@ private fun ToggleTile(
         onClick = onToggle,
         color = if (isActive) Color.White else SurfaceCard,
         shape = RoundedCornerShape(12.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (isActive) Color.White else SurfaceCardBorder),
+        border = BorderStroke(1.dp, if (isActive) Color.White else SurfaceCardBorder),
         modifier = modifier
     ) {
         Row(
@@ -477,12 +569,12 @@ private fun ToggleTile(
                 imageVector = icon,
                 contentDescription = null,
                 tint = if (isActive) Color.Black else Color.White,
-                modifier = Modifier.size(20.dp)
+                modifier = Modifier.size(19.dp)
             )
             Column {
                 Text(
                     text = title,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
                     color = if (isActive) Color.Black else Color.White
                 )
@@ -508,40 +600,46 @@ private fun FitModeButton(
         onClick = onClick,
         color = if (isSelected) Color.White else SurfaceCard,
         shape = RoundedCornerShape(8.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) Color.White else SurfaceCardBorder),
+        border = BorderStroke(1.dp, if (isSelected) Color.White else SurfaceCardBorder),
         modifier = modifier
     ) {
         Row(
-            modifier = Modifier.padding(vertical = 8.dp),
+            modifier = Modifier.padding(vertical = 9.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
             Icon(icon, contentDescription = null, tint = if (isSelected) Color.Black else Color.White, modifier = Modifier.size(14.dp))
-            Spacer(modifier = Modifier.width(4.dp))
+            Spacer(modifier = Modifier.width(5.dp))
             Text(title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = if (isSelected) Color.Black else Color.White)
         }
     }
 }
 
 @Composable
-private fun QualityChip(
+private fun OptionChip(
     title: String,
     isSelected: Boolean,
+    modifier: Modifier = Modifier,
     onClick: () -> Unit
 ) {
     Surface(
         onClick = onClick,
-        color = if (isSelected) Color.White else SurfaceDark,
-        shape = RoundedCornerShape(6.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, if (isSelected) Color.White else SurfaceCardBorder)
+        color = if (isSelected) Color.White else SurfaceCard,
+        shape = RoundedCornerShape(8.dp),
+        border = BorderStroke(1.dp, if (isSelected) Color.White else SurfaceCardBorder),
+        modifier = modifier
     ) {
-        Text(
-            text = title,
-            fontSize = 11.sp,
-            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-            color = if (isSelected) Color.Black else TextSecondary,
-            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
-        )
+        Box(
+            modifier = Modifier.padding(vertical = 9.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = title,
+                fontSize = 11.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                color = if (isSelected) Color.Black else TextSecondary
+            )
+        }
     }
 }
 
@@ -556,7 +654,7 @@ private fun ToolChip(
         onClick = onClick,
         color = SurfaceCard,
         shape = RoundedCornerShape(8.dp),
-        border = androidx.compose.foundation.BorderStroke(1.dp, SurfaceCardBorder),
+        border = BorderStroke(1.dp, SurfaceCardBorder),
         modifier = modifier
     ) {
         Column(
@@ -566,6 +664,32 @@ private fun ToolChip(
         ) {
             Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(16.dp))
             Text(title, fontSize = 10.sp, fontWeight = FontWeight.Medium, color = Color.White)
+        }
+    }
+}
+
+@Composable
+private fun ActionRowChip(
+    title: String,
+    icon: ImageVector,
+    modifier: Modifier = Modifier,
+    onClick: () -> Unit
+) {
+    Surface(
+        onClick = onClick,
+        color = SurfaceCard,
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(1.dp, SurfaceCardBorder),
+        modifier = modifier
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(15.dp))
+            Spacer(modifier = Modifier.width(6.dp))
+            Text(title, fontSize = 11.sp, fontWeight = FontWeight.SemiBold, color = Color.White)
         }
     }
 }
