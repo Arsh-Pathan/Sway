@@ -98,7 +98,7 @@ impl HostConfig {
 
     fn default_config() -> Self {
         Self {
-            signaling_url: "51.79.249.143:8080".to_string(),
+            signaling_url: "https://sway-relay.code-host.online".to_string(),
             device_id: format!("sway-laptop-{}", &Uuid::new_v4().simple().to_string()[..8]),
             token: Uuid::new_v4().simple().to_string()[..16].to_string(),
             local_port: 8089,

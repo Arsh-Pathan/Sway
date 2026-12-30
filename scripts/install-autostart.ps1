@@ -2,7 +2,7 @@
 
 [CmdletBinding()]
 param(
-    [string]$SignalingUrl = "51.79.249.143:8080",
+    [string]$SignalingUrl = "https://sway-relay.code-host.online",
     [string]$DeviceId = "",
     [string]$Token = ""
 )

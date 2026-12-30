@@ -116,7 +116,7 @@ fun PairingScreen(
         }
     }
 
-    val defaultVpsUrl = "51.79.249.143:8080"
+    val defaultVpsUrl = "https://sway-relay.code-host.online"
 
     fun checkIsCellular(): Boolean {
         val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? ConnectivityManager
@@ -134,9 +134,10 @@ fun PairingScreen(
 
     var signalingUrl by remember {
         val saved = prefs.getString("saved_signaling_url", null)
-        val initial = if (isCellular && (saved == null || isPrivateOrLocalEndpoint(saved) || saved.contains("trycloudflare"))) {
+        val isLegacy = saved != null && (saved.contains("trycloudflare") || saved.contains("51.79.249.143"))
+        val initial = if (isCellular && (saved == null || isPrivateOrLocalEndpoint(saved) || isLegacy)) {
             defaultVpsUrl
-        } else if (saved != null && saved.contains("trycloudflare")) {
+        } else if (isLegacy) {
             defaultVpsUrl
         } else {
             saved ?: defaultVpsUrl
@@ -524,9 +525,9 @@ fun PairingScreen(
                         )
                     )
                     FilterChip(
-                        selected = signalingUrl.contains("51.79.249.143") || signalingUrl.contains("8080"),
+                        selected = signalingUrl.contains("sway-relay.code-host.online"),
                         onClick = { signalingUrl = defaultVpsUrl },
-                        label = { Text("VPS Relay (51.79.249.143)", fontSize = 11.sp) },
+                        label = { Text("CodeHost Relay (HTTPS)", fontSize = 11.sp) },
                         modifier = Modifier.weight(1.5f),
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = colors.primary,
@@ -539,7 +540,7 @@ fun PairingScreen(
                     value = signalingUrl,
                     onValueChange = { signalingUrl = it },
                     label = { Text("Server / Host Address") },
-                    placeholder = { Text("192.168.x.x:8089 or 51.79.249.143:8080") },
+                    placeholder = { Text("192.168.x.x:8089 or https://sway-relay.code-host.online") },
                     modifier = Modifier.fillMaxWidth(),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = colors.primary,

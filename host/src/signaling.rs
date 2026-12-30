@@ -305,8 +305,8 @@ mod tests {
 
     #[test]
     fn ws_url_normalization() {
-        assert_eq!(build_ws_url("51.79.249.143:8080"), "ws://51.79.249.143:8080/ws");
-        assert_eq!(build_ws_url("51.79.249.143:8080/"), "ws://51.79.249.143:8080/ws");
+        assert_eq!(build_ws_url("https://sway-relay.code-host.online"), "wss://sway-relay.code-host.online/ws");
+        assert_eq!(build_ws_url("wss://sway-relay.code-host.online/ws"), "wss://sway-relay.code-host.online/ws");
         assert_eq!(build_ws_url("ws://h:1/ws"), "ws://h:1/ws");
         assert_eq!(build_ws_url("http://h"), "ws://h/ws");
         assert_eq!(build_ws_url("https://h/"), "wss://h/ws");

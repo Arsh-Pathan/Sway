@@ -127,12 +127,16 @@ class MainActivity : ComponentActivity() {
         if (savedDeviceId.isNullOrEmpty() || savedToken.isNullOrEmpty()) return
 
         val savedUrl = prefs.getString("saved_signaling_url", null)?.trim().orEmpty()
-        val defaultVpsUrl = "51.79.249.143:8080"
-        val targetUrl = if ((isCellularOnly() && (savedUrl.isBlank() || isPrivateOrLocalEndpoint(savedUrl) || savedUrl.contains("trycloudflare"))) ||
+        val defaultRelayUrl = "https://sway-relay.code-host.online"
+        val isLegacyRelay = savedUrl.contains("trycloudflare") || savedUrl.contains("51.79.249.143")
+        val targetUrl = if ((isCellularOnly() && (savedUrl.isBlank() || isPrivateOrLocalEndpoint(savedUrl) || isLegacyRelay)) ||
             savedUrl.isBlank() ||
-            savedUrl.contains("trycloudflare")
+            isLegacyRelay
         ) {
-            defaultVpsUrl
+            if (isLegacyRelay) {
+                prefs.edit().putString("saved_signaling_url", defaultRelayUrl).apply()
+            }
+            defaultRelayUrl
         } else {
             savedUrl
         }
